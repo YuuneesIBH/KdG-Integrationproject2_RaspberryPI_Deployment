@@ -44,6 +44,17 @@ ExecStart=-/sbin/agetty --autologin kiosk --noclear %I $TERM
 EOL
   sudo systemctl daemon-reload
   sudo systemctl restart getty@tty1
+
+  # Disable the display manager to prevent the regular GUI from starting
+  if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
+    for dm in gdm3 lightdm sddm xdm; do
+      if systemctl is-enabled $dm 2>/dev/null; then
+        echo "[*] Disabling display manager: $dm"
+        sudo systemctl disable $dm
+        sudo systemctl stop $dm
+      fi
+    done
+  fi
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
@@ -52,8 +63,8 @@ cat <<EOF | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-# Start Chromium in kiosk mode
-chromium-browser --noerrdialogs --disable-infobars --kiosk http://localhost
+# Start Chromium in kiosk mode with YouTube as placeholder for now
+chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
 
