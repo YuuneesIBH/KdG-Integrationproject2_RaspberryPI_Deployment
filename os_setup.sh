@@ -5,6 +5,14 @@ sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser
 #!/bin/bash
 set -e
 
+echo "Is this running on a Raspberry Pi OS (Lite) [y/N]? "
+read -r IS_RPI
+if [[ "$IS_RPI" =~ ^([yY][eE][sS]|[yY])$ ]]; then
+  IS_RPI=true
+else
+  IS_RPI=false
+fi
+
 echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
@@ -22,9 +30,21 @@ else
 fi
 
 echo "[*] Setting kiosk user to autologin..."
-sudo raspi-config nonint do_boot_behaviour B2 # Console Autologin as pi
-sudo raspi-config nonint do_boot_behaviour B4 # Change to kiosk user
-sudo raspi-config nonint do_change_user kiosk
+if [ "$IS_RPI" = true ]; then
+  sudo raspi-config nonint do_boot_behaviour B2 # Console Autologin as pi
+  sudo raspi-config nonint do_boot_behaviour B4 # Change to kiosk user
+  sudo raspi-config nonint do_change_user kiosk
+else
+  # Set up systemd autologin for kiosk user on tty1
+  sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
+  cat <<EOL | sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin kiosk --noclear %I $TERM
+EOL
+  sudo systemctl daemon-reload
+  sudo systemctl restart getty@tty1
+fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
 sudo -u kiosk mkdir -p /home/kiosk/.config/openbox
