@@ -84,21 +84,8 @@ fi
 echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
-echo "[*] Installing required packages..."
-if [ "$IS_RPI" = true ]; then
-  sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox chromium-browser unclutter ufw
-else
-  # Try to install chromium from apt, fallback to snap if not available
-  if apt-cache show chromium 2>/dev/null | grep -q 'Package:'; then
-    sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox chromium unclutter ufw
-  else
-    sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox unclutter ufw
-    if ! command -v snap >/dev/null; then
-      sudo apt install -y snapd
-    fi
-    sudo snap install chromium
-  fi
-fi
+echo "[*] Installing required packages (skipping Chromium for now)..."
+sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox unclutter ufw
 
 echo "[*] Creating kiosk user..."
 if id "kiosk" &>/dev/null; then
