@@ -92,7 +92,7 @@ if id "kiosk" &>/dev/null; then
     echo "User kiosk already exists, skipping..."
 else
     sudo adduser --disabled-password --gecos "" kiosk
-    sudo usermod -aG video,input kiosk
+   sudo usermod -aG video,input,tty kiosk
     echo "kiosk:changeme" | sudo chpasswd
 fi
 
@@ -124,22 +124,23 @@ cat <<EOF | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-if [ "$IS_RPI" = true ]; then
-  chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
-else
-  if command -v chromium-browser >/dev/null; then
-    chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
-  elif command -v chromium >/dev/null; then
-    chromium --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
-  else
-    snap run chromium --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
-  fi
-fi
+# Chromium install is currently skipped
+# Start Openbox session and log errors
+exec openbox-session >> /home/kiosk/.xsession-errors 2>&1
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
 
 echo "[*] Enabling autostart of X on tty1..."
-sudo -u kiosk bash -c 'echo -e "\nif [ -z \$DISPLAY ] && [ \$(tty) == /dev/tty1 ]; then startx; fi" >> /home/kiosk/.bash_profile'
+sudo -u kiosk bash -c 'echo -e "\nif [ -z \$DISPLAY ] && [ \$(tty) == /dev/tty1 ]; then startx >> /home/kiosk/.xsession-errors 2>&1; fi" >> /home/kiosk/.bash_profile'
+
+echo "[*] Checking required packages for X/Openbox..."
+for pkg in xserver-xorg xinit openbox; do
+  if ! dpkg -l | grep -q "$pkg"; then
+    echo "[ERROR] Required package $pkg is missing! Please install it manually."
+  fi
+  done
+
+echo "[*] If you see a black screen with a flashing prompt, try logging in as 'kiosk' and running 'startx' manually. Check /home/kiosk/.xsession-errors for details."
 
 echo "[*] Setting up firewall..."
 sudo ufw default deny incoming
