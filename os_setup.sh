@@ -124,14 +124,27 @@ cat <<EOF | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-# Chromium install is currently skipped
-# Start Openbox session and log errors
+# Launch Chromium in kiosk mode with YouTube as test page if available
+if command -v chromium-browser >/dev/null; then
+  chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com &
+elif command -v chromium >/dev/null; then
+  chromium --noerrdialogs --disable-infobars --kiosk https://www.youtube.com &
+fi
+
 exec openbox-session >> /home/kiosk/.xsession-errors 2>&1
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
 
+
+echo "[*] Disabling startx for all users except root..."
+sudo chmod o-x /usr/bin/startx
+sudo chmod g-x /usr/bin/startx
+
 echo "[*] Enabling autostart of X on tty1..."
-sudo -u kiosk bash -c 'echo -e "\nif [ -z \$DISPLAY ] && [ \$(tty) == /dev/tty1 ]; then startx >> /home/kiosk/.xsession-errors 2>&1; fi" >> /home/kiosk/.bash_profile'
+sudo -u kiosk bash -c 'echo -e "\nif [ -z \$DISPLAY ] && [ \$(tty) == /dev/tty1 ]; then /usr/local/bin/kiosk-admin-startx >> /home/kiosk/.xsession-errors 2>&1; fi" >> /home/kiosk/.bash_profile'
+
+sudo cp $(dirname "$0")/kiosk-assets/kiosk-admin-startx /usr/local/bin/kiosk-admin-startx
+sudo chmod +x /usr/local/bin/kiosk-admin-startx
 
 echo "[*] Checking required packages for X/Openbox..."
 for pkg in xserver-xorg xinit openbox; do
@@ -155,5 +168,9 @@ echo "[*] Enabling SSH..."
 sudo systemctl enable ssh
 sudo systemctl start ssh
 
-echo "[*] Done!"
-echo "Reboot now to start kiosk mode."
+if [ $? -eq 0 ]; then
+  echo "[*] Kiosk mode activated successfully. Rebooting machine..."
+  sudo reboot
+else
+  echo "[ERROR] Kiosk mode failed to activate. Not rebooting."
+fi

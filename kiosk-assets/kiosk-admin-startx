@@ -1,0 +1,11 @@
+#!/bin/bash
+# Only allow startx if admin password is entered
+ADMIN_PASS="changeme"
+echo -n "Enter admin password to start X: "
+read -s input
+if [ "$input" = "$ADMIN_PASS" ]; then
+  chmod u+x /usr/bin/startx
+  exec startx
+else
+  echo "Access denied."
+fi
