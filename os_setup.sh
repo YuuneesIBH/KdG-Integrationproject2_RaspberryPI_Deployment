@@ -85,8 +85,20 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Installing required packages..."
-sudo apt install --no-install-recommends -y \
-  xserver-xorg x11-xserver-utils xinit openbox chromium-browser unclutter ufw
+if [ "$IS_RPI" = true ]; then
+  sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox chromium-browser unclutter ufw
+else
+  # Try to install chromium from apt, fallback to snap if not available
+  if apt-cache show chromium 2>/dev/null | grep -q 'Package:'; then
+    sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox chromium unclutter ufw
+  else
+    sudo apt install --no-install-recommends -y xserver-xorg x11-xserver-utils xinit openbox unclutter ufw
+    if ! command -v snap >/dev/null; then
+      sudo apt install -y snapd
+    fi
+    sudo snap install chromium
+  fi
+fi
 
 echo "[*] Creating kiosk user..."
 if id "kiosk" &>/dev/null; then
@@ -131,8 +143,17 @@ cat <<EOF | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-# Start Chromium in kiosk mode with YouTube as placeholder for now
-chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
+if [ "$IS_RPI" = true ]; then
+  chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
+else
+  if command -v chromium-browser >/dev/null; then
+    chromium-browser --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
+  elif command -v chromium >/dev/null; then
+    chromium --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
+  else
+    snap run chromium --noerrdialogs --disable-infobars --kiosk https://www.youtube.com
+  fi
+fi
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
 
