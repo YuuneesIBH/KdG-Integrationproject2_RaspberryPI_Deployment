@@ -97,31 +97,25 @@ else
 fi
 
 echo "[*] Setting kiosk user to autologin..."
-if [ "$IS_RPI" = true ]; then
-  sudo raspi-config nonint do_boot_behaviour B2 # Console Autologin as pi
-  sudo raspi-config nonint do_boot_behaviour B4 # Change to kiosk user
-  sudo raspi-config nonint do_change_user kiosk
-else
-  # Set up systemd autologin for kiosk user on tty1
-  sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
-  cat <<EOL | sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
+echo "[*] Setting kiosk user to autologin on tty1..."
+sudo mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat <<EOL | sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
 [Service]
 ExecStart=
 ExecStart=-/sbin/agetty --autologin kiosk --noclear %I $TERM
 EOL
-  sudo systemctl daemon-reload
-  sudo systemctl restart getty@tty1
+sudo systemctl daemon-reload
+sudo systemctl restart getty@tty1
 
-  # Disable the display manager to prevent the regular GUI from starting
-  if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
-    for dm in gdm3 lightdm sddm xdm; do
-      if systemctl is-enabled $dm 2>/dev/null; then
-        echo "[*] Disabling display manager: $dm"
-        sudo systemctl disable $dm
-        sudo systemctl stop $dm
-      fi
-    done
-  fi
+# Disable the display manager to prevent the regular GUI from starting
+if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
+  for dm in gdm3 lightdm sddm xdm; do
+    if systemctl is-enabled $dm 2>/dev/null; then
+      echo "[*] Disabling display manager: $dm"
+      sudo systemctl disable $dm
+      sudo systemctl stop $dm
+    fi
+  done
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
