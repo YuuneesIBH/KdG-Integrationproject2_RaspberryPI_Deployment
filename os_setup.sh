@@ -29,7 +29,9 @@ else
 fi
 
 echo "[*] Locking down kiosk user environment..."
-sudo deluser kiosk sudo || true
+if id -nG kiosk 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+  sudo deluser kiosk sudo || true
+fi
 sudo usermod -s /bin/bash kiosk
 cat <<'EOK' | sudo tee /home/kiosk/.Xmodmap
 remove control = Control_L Control_R
@@ -59,7 +61,7 @@ echo "[*] Setting up custom splash screen (if splash.png exists in /boot)..."
 sudo apt install -y fbi
 sudo cp $(dirname "$0")/kiosk-assets/splashscreen.service /etc/systemd/system/splashscreen.service
 if command -v raspi-config >/dev/null 2>&1; then
-  sudo raspi-config nonint do_boot_splash 0 || true  # Disable default splash screen (RPi only)
+  sudo raspi-config nonint do_boot_splash 0 || true  
 fi
 if [ -f /boot/splash.png ]; then
   sudo systemctl enable splashscreen.service
@@ -77,11 +79,6 @@ sudo systemctl enable squid
 
 echo "[*] Setting up scheduled reboot for reliability..."
 sudo bash -c 'echo "0 4 * * * root /sbin/reboot" > /etc/cron.d/kiosk-reboot'
-
-echo "[*] Installing AppArmor profile for Chromium..."
-sudo cp $(dirname "$0")/kiosk-assets/usr.bin.chromium-browser /etc/apparmor.d/usr.bin.chromium-browser
-sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser
-sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser
 
 echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
@@ -106,17 +103,15 @@ AGETTY_PATH=$(command -v agetty || echo /sbin/agetty)
 cat <<EOL | sudo tee /etc/systemd/system/getty@tty1.service.d/override.conf
 [Service]
 ExecStart=
-ExecStart=-${AGETTY_PATH} --autologin kiosk --noclear %I $TERM
+ExecStart=-${AGETTY_PATH} --autologin kiosk --noclear %I linux
 EOL
 sudo systemctl daemon-reload
-sudo systemctl restart getty@tty1
 
 echo "[*] Disabling display manager to prevent GUI conflicts..."
 if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
   for dm in gdm3 lightdm sddm xdm; do
     if systemctl is-enabled $dm 2>/dev/null; then
       sudo systemctl disable $dm
-      sudo systemctl stop $dm
     fi
   done
 fi
@@ -141,7 +136,6 @@ fi
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
 
-# Ensure X starts Openbox session for kiosk user
 if [ ! -f /home/kiosk/.xinitrc ]; then
   sudo -u kiosk bash -c 'cat > /home/kiosk/.xinitrc <<"EOF"
 #!/bin/sh
@@ -164,6 +158,34 @@ if ! dpkg -l | grep -q "^ii  apparmor"; then
 fi
 sudo systemctl enable apparmor
 sudo systemctl start apparmor
+
+if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+  echo "[*] AppArmor kernel support appears inactive; attempting to enable via cmdline..."
+  CMDLINE_FILE=""
+  if [ -f /boot/cmdline.txt ]; then
+    CMDLINE_FILE=/boot/cmdline.txt
+  elif [ -f /boot/firmware/cmdline.txt ]; then
+    CMDLINE_FILE=/boot/firmware/cmdline.txt
+  fi
+  if [ -n "$CMDLINE_FILE" ]; then
+    if ! grep -q "\bapparmor=1\b" "$CMDLINE_FILE"; then
+      sudo sed -i '1 s/$/ apparmor=1 security=apparmor/' "$CMDLINE_FILE"
+      echo "[*] Enabled AppArmor in $CMDLINE_FILE (will take effect after reboot)."
+    fi
+  else
+    echo "[!] Could not find cmdline.txt to enable AppArmor automatically."
+  fi
+fi
+
+echo "[*] Installing Chromium AppArmor profile file..."
+sudo cp $(dirname "$0")/kiosk-assets/usr.bin.chromium-browser /etc/apparmor.d/usr.bin.chromium-browser
+if systemctl is-active --quiet apparmor && [ -e /sys/module/apparmor/parameters/enabled ] && cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+  echo "[*] AppArmor active; loading and enforcing Chromium profile..."
+  sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
+  sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
+else
+  echo "[!] AppArmor not active yet; profile file installed and will be enforced after reboot."
+fi
 
 echo "[*] Enabling SSH..."
 sudo systemctl enable ssh
