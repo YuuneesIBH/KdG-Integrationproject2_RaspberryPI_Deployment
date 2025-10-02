@@ -1,0 +1,8 @@
+backup-script/kiosk-assets/chromium-watchdog.service etc/systemd/system/
+backup-script/kiosk-assets/splashscreen.service etc/systemd/system/
+backup-script/kiosk-assets/remount-rootfs-ro.service etc/systemd/system/
+backup-script/kiosk-assets/kiosk_logrotate etc/logrotate.d/kiosk
+backup-script/kiosk-assets/20auto-upgrades etc/apt/apt.conf.d/
+backup-script/kiosk-assets/50unattended-upgrades etc/apt/apt.conf.d/
+backup-script/kiosk-assets/usr.bin.chromium-browser etc/apparmor.d/
+backup-script/kiosk-assets/chromium_watchdog.sh usr/local/bin/

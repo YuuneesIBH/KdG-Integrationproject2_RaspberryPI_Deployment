@@ -1,0 +1,88 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    echo "[mckiosk] Creating users (if missing)"
+    if ! id manager >/dev/null 2>&1; then
+      adduser --disabled-password --gecos "" manager || true
+      echo "manager:changeme" | chpasswd || true
+      usermod -aG sudo manager || true
+    fi
+    if ! id kiosk >/dev/null 2>&1; then
+      adduser --disabled-password --gecos "" kiosk || true
+      usermod -aG video,input,tty kiosk || true
+      echo "kiosk:changeme" | chpasswd || true
+    fi
+    # Ensure kiosk shell
+    usermod -s /bin/bash kiosk || true
+    # Remove kiosk from sudo if present
+    if id -nG kiosk 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+      deluser kiosk sudo || true
+    fi
+
+    echo "[mckiosk] Configure getty autologin"
+    mkdir -p /etc/systemd/system/getty@tty1.service.d
+    cat > /etc/systemd/system/getty@tty1.service.d/override.conf <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin kiosk --noclear %I linux
+EOF
+    systemctl daemon-reload || true
+    systemctl enable getty@tty1.service || true
+
+    echo "[mckiosk] Configure kiosk X session"
+    su - kiosk -s /bin/sh -c 'mkdir -p ~/.config/openbox'
+    # .xinitrc
+    su - kiosk -s /bin/sh -c 'cat > ~/.xinitrc <<"EOF"\n#!/bin/sh\nexec openbox-session\nEOF\nchmod +x ~/.xinitrc'
+    # Openbox autostart
+    su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
+
+    echo "[mckiosk] Enable services (no start)"
+    # Ensure watchdog script is executable
+    if [ -f /usr/local/bin/chromium_watchdog.sh ]; then
+      chmod +x /usr/local/bin/chromium_watchdog.sh || true
+    fi
+    # Let system boot bring these up
+    systemctl enable chromium-watchdog.service || true
+    # Splash only if /boot/splash.png exists; still install unit
+    if [ -f /boot/splash.png ]; then
+      systemctl enable splashscreen.service || true
+    fi
+    # Remount-ro is Pi-only, harmless to enable on Pi
+    if grep -q "Raspberry Pi" /proc/cpuinfo 2>/dev/null; then
+      systemctl enable remount-rootfs-ro.service || true
+    fi
+
+    echo "[mckiosk] AppArmor setup"
+    systemctl enable apparmor || true
+    systemctl start apparmor || true
+    # Enable kernel AppArmor for next boot if needed
+    if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+      CMDLINE=""
+      if [ -f /boot/cmdline.txt ]; then CMDLINE=/boot/cmdline.txt; fi
+      if [ -z "$CMDLINE" ] && [ -f /boot/firmware/cmdline.txt ]; then CMDLINE=/boot/firmware/cmdline.txt; fi
+      if [ -n "$CMDLINE" ]; then
+        if ! grep -q "\bapparmor=1\b" "$CMDLINE"; then
+          sed -i '1 s/$/ apparmor=1 security=apparmor/' "$CMDLINE"
+        fi
+      fi
+    fi
+    # Profile already installed to /etc/apparmor.d by data files
+    if systemctl is-active --quiet apparmor && [ -e /sys/module/apparmor/parameters/enabled ] && cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+      apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
+      aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
+    fi
+
+    echo "[mckiosk] UFW baseline"
+    if command -v ufw >/dev/null 2>&1; then
+      ufw --force enable || true
+      ufw default deny incoming || true
+      ufw allow ssh || true
+    fi
+  ;;
+esac
+
+#DEBHELPER#
+
+exit 0
