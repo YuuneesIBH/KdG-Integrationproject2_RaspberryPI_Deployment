@@ -15,8 +15,17 @@ if id "manager" &>/dev/null; then
   echo "User manager already exists, skipping..."
 else
   sudo adduser --disabled-password --gecos "" manager
-  echo "manager:changeme" | sudo chpasswd
+  echo "manager:kiosk" | sudo chpasswd
   sudo usermod -aG sudo manager
+fi
+
+echo "[*] Creating kiosk user..."
+if id "kiosk" &>/dev/null; then
+  echo "User kiosk already exists, skipping..."
+else
+  sudo adduser --disabled-password --gecos "" kiosk
+  sudo usermod -aG video,input,tty kiosk
+  echo "kiosk:kiosk" | sudo chpasswd
 fi
 
 echo "[*] Locking down kiosk user environment..."
@@ -94,15 +103,6 @@ if ! command -v chromium-browser >/dev/null && ! command -v chromium >/dev/null;
   sudo apt install -y chromium-browser
 else
   echo "[*] Chromium is already installed, skipping..."
-fi
-
-echo "[*] Creating kiosk user..."
-if id "kiosk" &>/dev/null; then
-  echo "User kiosk already exists, skipping..."
-else
-  sudo adduser --disabled-password --gecos "" kiosk
-  sudo usermod -aG video,input,tty kiosk
-  echo "kiosk:changeme" | sudo chpasswd
 fi
 
 echo "[*] Setting kiosk user to autologin on tty1..."
