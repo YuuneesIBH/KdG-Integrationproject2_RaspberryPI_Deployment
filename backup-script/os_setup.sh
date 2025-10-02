@@ -33,7 +33,11 @@ fi
 
 echo "[*] Locking down kiosk user environment..."
 if id -nG kiosk 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+<<<<<<< HEAD:backup-script/os_setup.sh
 	sudo deluser kiosk sudo || true
+=======
+  sudo deluser kiosk sudo || true
+>>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 sudo usermod -s /bin/bash kiosk
 cat <<'EOK' | sudo tee /home/kiosk/.Xmodmap
@@ -64,7 +68,11 @@ echo "[*] Setting up custom splash screen (if splash.png exists in /boot)..."
 sudo apt install -y fbi
 sudo cp $(dirname "$0")/kiosk-assets/splashscreen.service /etc/systemd/system/splashscreen.service
 if command -v raspi-config >/dev/null 2>&1; then
+<<<<<<< HEAD:backup-script/os_setup.sh
 	sudo raspi-config nonint do_boot_splash 0 || true  
+=======
+  sudo raspi-config nonint do_boot_splash 0 || true  
+>>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 if [ -f /boot/splash.png ]; then
 	sudo systemctl enable splashscreen.service
@@ -112,11 +120,19 @@ sudo systemctl daemon-reload
 
 echo "[*] Disabling display manager to prevent GUI conflicts..."
 if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
+<<<<<<< HEAD:backup-script/os_setup.sh
 	for dm in gdm3 lightdm sddm xdm; do
 		if systemctl is-enabled $dm 2>/dev/null; then
 			sudo systemctl disable $dm
 		fi
 	done
+=======
+  for dm in gdm3 lightdm sddm xdm; do
+    if systemctl is-enabled $dm 2>/dev/null; then
+      sudo systemctl disable $dm
+    fi
+  done
+>>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
@@ -163,6 +179,7 @@ sudo systemctl enable apparmor
 sudo systemctl start apparmor
 
 if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+<<<<<<< HEAD:backup-script/os_setup.sh
 	echo "[*] AppArmor kernel support appears inactive; attempting to enable via cmdline..."
 	CMDLINE_FILE=""
 	if [ -f /boot/cmdline.txt ]; then
@@ -178,16 +195,41 @@ if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmo
 	else
 		echo "[!] Could not find cmdline.txt to enable AppArmor automatically."
 	fi
+=======
+  echo "[*] AppArmor kernel support appears inactive; attempting to enable via cmdline..."
+  CMDLINE_FILE=""
+  if [ -f /boot/cmdline.txt ]; then
+    CMDLINE_FILE=/boot/cmdline.txt
+  elif [ -f /boot/firmware/cmdline.txt ]; then
+    CMDLINE_FILE=/boot/firmware/cmdline.txt
+  fi
+  if [ -n "$CMDLINE_FILE" ]; then
+    if ! grep -q "\bapparmor=1\b" "$CMDLINE_FILE"; then
+      sudo sed -i '1 s/$/ apparmor=1 security=apparmor/' "$CMDLINE_FILE"
+      echo "[*] Enabled AppArmor in $CMDLINE_FILE (will take effect after reboot)."
+    fi
+  else
+    echo "[!] Could not find cmdline.txt to enable AppArmor automatically."
+  fi
+>>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Installing Chromium AppArmor profile file..."
 sudo cp $(dirname "$0")/kiosk-assets/usr.bin.chromium-browser /etc/apparmor.d/usr.bin.chromium-browser
 if systemctl is-active --quiet apparmor && [ -e /sys/module/apparmor/parameters/enabled ] && cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
+<<<<<<< HEAD:backup-script/os_setup.sh
 	echo "[*] AppArmor active; loading and enforcing Chromium profile..."
 	sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
 	sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
 else
 	echo "[!] AppArmor not active yet; profile file installed and will be enforced after reboot."
+=======
+  echo "[*] AppArmor active; loading and enforcing Chromium profile..."
+  sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
+  sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
+else
+  echo "[!] AppArmor not active yet; profile file installed and will be enforced after reboot."
+>>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Enabling SSH..."
