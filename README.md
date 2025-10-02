@@ -1,6 +1,9 @@
 # Mc Kiosk (Raspberry Pi OS Standard 64-bit Ready)
 
-This repository contains the setup script and assets for a secure, self-booting kiosk that launches a web app in Chromium kiosk mode on Raspberry Pi or a VM.
+This repository contains two ways to provision a secure, self‑booting kiosk that launches a web app in Chromium kiosk mode on Raspberry Pi or a VM:
+
+- A Debian package you can build and install with apt (recommended for reproducible installs)
+- A one‑shot backup script you can run directly on the device
 
 Key goals:
 - Fast: boots straight into the app
@@ -12,9 +15,9 @@ Note on brand usage: names and styling are placeholders for educational purposes
 
 ---
 
-## What the setup script does
+## What the setup does
 
-The script `os_setup.sh` configures the device non-interactively:
+Whether you use the .deb or the backup script, the device is configured non‑interactively and only reboots at the end (you trigger the reboot). The backup script lives under `backup-script/os_setup.sh`.
 
 Security and hardening
 - Enables unattended security updates
@@ -24,7 +27,7 @@ Security and hardening
 
 Users and login
 - Creates two accounts: `kiosk` (no sudo) and `manager` (sudo)
-- Autologins `kiosk` on tty1 via systemd getty override
+- Autologins `kiosk` on tty1 via a systemd getty override
 
 GUI and session
 - Installs minimal GUI components (Xorg, xinit, Openbox, unclutter)
@@ -42,7 +45,7 @@ Cosmetics and optional features
 - Installs Squid proxy (optional caching)
 
 Raspberry Pi specific
-- Guards Raspberry Pi–only calls (e.g., `raspi-config`) so the script also runs on VMs
+- Guards Raspberry Pi–only calls (e.g., `raspi-config`) so the setup also runs on VMs
 
 ---
 
@@ -56,28 +59,20 @@ Raspberry Pi specific
 
 ## Quick start
 
-1) Copy this repo to the target device and run the setup script as root:
+Two options that produce the same end state after one reboot:
 
-```bash
-sudo ./os_setup.sh
-```
+Option A — Build and install the .deb (recommended)
+- Build the package from the repo root (on the Pi): use standard Debian tools, then install the generated `mckiosk-base_*.deb` with apt. Systemd units are enabled with `--no-start`, so nothing is interrupted until you reboot.
+- After installation, reboot once to activate autologin, X/Openbox, Chromium, watchdogs, and (if enabled) AppArmor enforcement.
 
-2) After first boot, change default passwords:
+Option B — Run the backup script
+- `cd backup-script` and run `sudo ./os_setup.sh`. It performs the same configuration steps and reboots at the end.
 
-```bash
-sudo passwd kiosk
-sudo passwd manager
-```
+After it comes up, change default passwords:
+- `sudo passwd kiosk`
+- `sudo passwd manager`
 
-3) Place your splash image (optional):
-
-```bash
-sudo cp splash.png /boot/splash.png
-sudo systemctl enable splashscreen.service
-```
-
-4) Point Chromium to your app URL
-- Edit `kiosk-assets/chromium_watchdog.sh` or update the URL in `~kiosk/.config/openbox/autostart` created by the script.
+Optional splash: copy `splash.png` to `/boot/` and ensure `splashscreen.service` is enabled (the setup does this automatically if the file exists at install time).
 
 ---
 
@@ -122,17 +117,23 @@ You can also deploy Chromium JSON policies in `/etc/chromium/policies/managed/` 
 
 ```
 .
-├── os_setup.sh          # Main installation script
-├── kiosk-assets/        # Service files and helpers used by the script
-│   ├── chromium_watchdog.sh
-│   ├── chromium-watchdog.service
-│   ├── splashscreen.service
-│   ├── remount-rootfs-ro.service
-│   ├── 20auto-upgrades
-│   ├── 50unattended-upgrades
-│   └── ...
+├── backup-script/
+│   ├── os_setup.sh          # One‑shot installer (fallback path)
+│   └── kiosk-assets/        # Service files and helpers used by both paths
+│       ├── chromium_watchdog.sh
+│       ├── chromium-watchdog.service
+│       ├── splashscreen.service
+│       ├── remount-rootfs-ro.service
+│       ├── 20auto-upgrades
+│       ├── 50unattended-upgrades
+│       └── usr.bin.chromium-browser
+├── debian/                  # Packaging for mckiosk-base (.deb)
 └── README.md
 ```
+
+About the .deb packaging
+- `debian/rules` installs systemd units with `--no-start` so services are enabled but not started during install.
+- `debian/mckiosk-base.postinst` performs user creation, autologin override, X/Openbox session files, enables services, sets a UFW baseline, and installs/enforces the Chromium AppArmor profile (enforcement deferred if the kernel isn’t AppArmor‑enabled yet—cmdline is amended to enable it on next boot).
 
 ---
 
