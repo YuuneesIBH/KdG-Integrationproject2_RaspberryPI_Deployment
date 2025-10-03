@@ -6,3 +6,4 @@ backup-script/kiosk-assets/20auto-upgrades etc/apt/apt.conf.d/
 backup-script/kiosk-assets/50unattended-upgrades etc/apt/apt.conf.d/
 backup-script/kiosk-assets/usr.bin.chromium-browser etc/apparmor.d/
 backup-script/kiosk-assets/chromium_watchdog.sh usr/local/bin/
+backup-script/kiosk-assets/wg0.conf.example usr/share/mckiosk/

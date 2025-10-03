@@ -8,7 +8,7 @@ Rules-Requires-Root: no
 
 Package: mckiosk-base
 Architecture: all
-Depends: ${misc:Depends}, xserver-xorg, xinit, openbox, unclutter, ufw, apparmor, apparmor-utils, chromium | chromium-browser, fbi
+Depends: ${misc:Depends}, xserver-xorg, xinit, openbox, unclutter, ufw, apparmor, apparmor-utils, chromium | chromium-browser, fbi, wireguard-tools, resolvconf
 Recommends: watchdog, squid
 Description: Base kiosk configuration (Openbox + Chromium kiosk mode)
  Provides a locked-down kiosk environment that autologins a kiosk user on tty1,

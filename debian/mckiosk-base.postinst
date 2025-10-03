@@ -36,7 +36,23 @@ EOF
     # .xinitrc
     su - kiosk -s /bin/sh -c 'cat > ~/.xinitrc <<"EOF"\n#!/bin/sh\nexec openbox-session\nEOF\nchmod +x ~/.xinitrc'
     # Openbox autostart
-    su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
+  su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\n# wait for WireGuard wg0 (max ~30s)\nfor i in $(seq 1 30); do\n  if ip link show wg0 >/dev/null 2>&1; then break; fi; sleep 1; done\n# verify connectivity to VPN DNS (10.8.0.1) up to ~30s\nif ip link show wg0 >/dev/null 2>&1; then\n  for i in $(seq 1 30); do\n    if ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; then break; fi; sleep 1; done\nfi\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
+
+  echo "[mckiosk] WireGuard VPN configuration"
+  mkdir -p /etc/wireguard
+  umask 077
+  # Expect config to be provided by admin; support /boot overlay on first boot
+  if [ -f /etc/wireguard/wg0.conf ]; then
+    chmod 600 /etc/wireguard/wg0.conf || true
+    systemctl enable wg-quick@wg0.service || true
+  elif [ -f /boot/wg0.conf ]; then
+    cp /boot/wg0.conf /etc/wireguard/wg0.conf
+    chmod 600 /etc/wireguard/wg0.conf || true
+    systemctl enable wg-quick@wg0.service || true
+  else
+    echo "[mckiosk] No WireGuard config at /etc/wireguard/wg0.conf."
+    echo "          Provide one (mode 600). An example is at /usr/share/mckiosk/wg0.conf.example"
+  fi
 
     echo "[mckiosk] Enable services (no start)"
     # Ensure watchdog script is executable

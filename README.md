@@ -100,20 +100,21 @@ You can also deploy Chromium JSON policies in `/etc/chromium/policies/managed/` 
 
 ## Troubleshooting
 
-- PAM authentication failure on `chsh`
   - The script uses `usermod -s /bin/bash kiosk` non-interactively. Ensure no plain `chsh` is present.
-- Kiosk does not start X
   - Confirm `~kiosk/.bash_profile` contains the `startx` guard for tty1 and `~kiosk/.xinitrc` exists and is executable.
-- Screen blanks or goes to sleep
   - Openbox `autostart` disables DPMS and blanking (`xset s off; -dpms; s noblank`).
-- Chromium not found
   - The script installs Chromium if missing and supports both `chromium-browser` and `chromium` binary names.
-- No network at boot
   - Consider adding a systemd wait-online dependency if your app requires immediate connectivity.
 
----
 
 ## Repository structure
+You can supply your VPN config in any of these locations (first found wins):
+
+- `/etc/wireguard/wg0.conf` (preferred, chmod 600)
+- `/boot/wg0.conf` (copied to `/etc/wireguard/wg0.conf` on first configure/boot)
+- `backup-script/secrets/wg0.conf` (intentionally tracked for now)
+
+An example file is installed at `/usr/share/mckiosk/wg0.conf.example`.
 
 ```
 .

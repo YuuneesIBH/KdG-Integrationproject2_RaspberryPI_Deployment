@@ -33,11 +33,7 @@ fi
 
 echo "[*] Locking down kiosk user environment..."
 if id -nG kiosk 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
-<<<<<<< HEAD:backup-script/os_setup.sh
 	sudo deluser kiosk sudo || true
-=======
-  sudo deluser kiosk sudo || true
->>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 sudo usermod -s /bin/bash kiosk
 cat <<'EOK' | sudo tee /home/kiosk/.Xmodmap
@@ -68,11 +64,7 @@ echo "[*] Setting up custom splash screen (if splash.png exists in /boot)..."
 sudo apt install -y fbi
 sudo cp $(dirname "$0")/kiosk-assets/splashscreen.service /etc/systemd/system/splashscreen.service
 if command -v raspi-config >/dev/null 2>&1; then
-<<<<<<< HEAD:backup-script/os_setup.sh
 	sudo raspi-config nonint do_boot_splash 0 || true  
-=======
-  sudo raspi-config nonint do_boot_splash 0 || true  
->>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 if [ -f /boot/splash.png ]; then
 	sudo systemctl enable splashscreen.service
@@ -101,6 +93,41 @@ for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw; do
 	fi
 done
 
+echo "[*] Installing WireGuard and preparing VPN configuration..."
+if ! dpkg -l | grep -q "^ii  wireguard-tools"; then
+	sudo apt install -y wireguard-tools resolvconf
+fi
+sudo mkdir -p /etc/wireguard
+
+# Prefer an externally provided config. Options:
+# 1) /etc/wireguard/wg0.conf already present
+# 2) /boot/wg0.conf provided at imaging time
+# 3) backup-script/secrets/wg0.conf (never commit real secrets)
+WG_CONF_SOURCE=""
+if [ -f /etc/wireguard/wg0.conf ]; then
+	WG_CONF_SOURCE=/etc/wireguard/wg0.conf
+elif [ -f /boot/wg0.conf ]; then
+	WG_CONF_SOURCE=/boot/wg0.conf
+elif [ -f "$(dirname "$0")/secrets/wg0.conf" ]; then
+	WG_CONF_SOURCE="$(dirname "$0")/secrets/wg0.conf"
+fi
+
+if [ -n "$WG_CONF_SOURCE" ] && [ "$WG_CONF_SOURCE" != "/etc/wireguard/wg0.conf" ]; then
+	echo "[*] Copying WireGuard config from $WG_CONF_SOURCE to /etc/wireguard/wg0.conf"
+	sudo cp "$WG_CONF_SOURCE" /etc/wireguard/wg0.conf
+fi
+
+if [ -f /etc/wireguard/wg0.conf ]; then
+	sudo chmod 600 /etc/wireguard/wg0.conf
+	sudo systemctl enable wg-quick@wg0.service
+	echo "[*] WireGuard configured. Service will start on next boot."
+else
+	echo "[!] No /etc/wireguard/wg0.conf found."
+	echo "    - Place your config at /etc/wireguard/wg0.conf (mode 600),"
+	echo "      or at /boot/wg0.conf before first boot, or in backup-script/secrets/wg0.conf."
+	echo "    - An example is available at $(dirname "$0")/kiosk-assets/wg0.conf.example."
+fi
+
 echo "[*] Checking for Chromium browser..."
 if ! command -v chromium-browser >/dev/null && ! command -v chromium >/dev/null; then
 	sudo apt install -y chromium-browser
@@ -120,19 +147,11 @@ sudo systemctl daemon-reload
 
 echo "[*] Disabling display manager to prevent GUI conflicts..."
 if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
-<<<<<<< HEAD:backup-script/os_setup.sh
 	for dm in gdm3 lightdm sddm xdm; do
 		if systemctl is-enabled $dm 2>/dev/null; then
 			sudo systemctl disable $dm
 		fi
 	done
-=======
-  for dm in gdm3 lightdm sddm xdm; do
-    if systemctl is-enabled $dm 2>/dev/null; then
-      sudo systemctl disable $dm
-    fi
-  done
->>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
@@ -145,6 +164,26 @@ xset s noblank
 
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
+
+# If a WG config exists, wait for wg0 and basic connectivity; otherwise skip waiting
+if [ -f /etc/wireguard/wg0.conf ]; then
+	# Wait for WireGuard VPN (wg0) to be up (max ~30s)
+	for i in $(seq 1 30); do
+		if ip link show wg0 >/dev/null 2>&1; then
+			break
+		fi
+		sleep 1
+	done
+	# If interface is present, verify connectivity to VPN DNS 10.8.0.1 (max ~30s)
+	if ip link show wg0 >/dev/null 2>&1; then
+		for i in $(seq 1 30); do
+			if ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; then
+				break
+			fi
+			sleep 1
+		done
+	fi
+fi
 
 # Launch Chromium in kiosk mode
 if command -v chromium-browser >/dev/null; then
@@ -179,7 +218,6 @@ sudo systemctl enable apparmor
 sudo systemctl start apparmor
 
 if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
-<<<<<<< HEAD:backup-script/os_setup.sh
 	echo "[*] AppArmor kernel support appears inactive; attempting to enable via cmdline..."
 	CMDLINE_FILE=""
 	if [ -f /boot/cmdline.txt ]; then
@@ -195,41 +233,16 @@ if [ ! -e /sys/module/apparmor/parameters/enabled ] || ! cat /sys/module/apparmo
 	else
 		echo "[!] Could not find cmdline.txt to enable AppArmor automatically."
 	fi
-=======
-  echo "[*] AppArmor kernel support appears inactive; attempting to enable via cmdline..."
-  CMDLINE_FILE=""
-  if [ -f /boot/cmdline.txt ]; then
-    CMDLINE_FILE=/boot/cmdline.txt
-  elif [ -f /boot/firmware/cmdline.txt ]; then
-    CMDLINE_FILE=/boot/firmware/cmdline.txt
-  fi
-  if [ -n "$CMDLINE_FILE" ]; then
-    if ! grep -q "\bapparmor=1\b" "$CMDLINE_FILE"; then
-      sudo sed -i '1 s/$/ apparmor=1 security=apparmor/' "$CMDLINE_FILE"
-      echo "[*] Enabled AppArmor in $CMDLINE_FILE (will take effect after reboot)."
-    fi
-  else
-    echo "[!] Could not find cmdline.txt to enable AppArmor automatically."
-  fi
->>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Installing Chromium AppArmor profile file..."
 sudo cp $(dirname "$0")/kiosk-assets/usr.bin.chromium-browser /etc/apparmor.d/usr.bin.chromium-browser
 if systemctl is-active --quiet apparmor && [ -e /sys/module/apparmor/parameters/enabled ] && cat /sys/module/apparmor/parameters/enabled 2>/dev/null | grep -qi "^Y\|enforce" ; then
-<<<<<<< HEAD:backup-script/os_setup.sh
 	echo "[*] AppArmor active; loading and enforcing Chromium profile..."
 	sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
 	sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
 else
 	echo "[!] AppArmor not active yet; profile file installed and will be enforced after reboot."
-=======
-  echo "[*] AppArmor active; loading and enforcing Chromium profile..."
-  sudo apparmor_parser -r /etc/apparmor.d/usr.bin.chromium-browser || true
-  sudo aa-enforce /etc/apparmor.d/usr.bin.chromium-browser || true
-else
-  echo "[!] AppArmor not active yet; profile file installed and will be enforced after reboot."
->>>>>>> 9b674c519d93f123df4f8053882da2ac522665b7:os_setup.sh
 fi
 
 echo "[*] Enabling SSH..."
