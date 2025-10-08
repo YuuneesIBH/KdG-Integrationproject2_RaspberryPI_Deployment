@@ -33,12 +33,20 @@ EOF
     systemctl enable getty@tty1.service || true
 
     echo "[mckiosk] Disable desktop display managers to avoid graphical greeters"
-    for dm in gdm3 lightdm sddm xdm; do
+    # Proactively stop and disable common display managers; also mask the generic alias
+    for dm in gdm3 lightdm sddm xdm greetd; do
       if systemctl is-enabled "$dm" 2>/dev/null; then
         systemctl disable "$dm" || true
       fi
       systemctl stop "$dm" 2>/dev/null || true
     done
+    # Mask the generic display-manager alias so nothing can claim it
+    systemctl mask display-manager.service 2>/dev/null || true
+    systemctl stop display-manager.service 2>/dev/null || true
+    # Ensure the system boots to console (multi-user) instead of graphical target
+    if systemctl get-default | grep -q '^graphical.target$'; then
+      systemctl set-default multi-user.target || true
+    fi
 
     echo "[mckiosk] Remove preseeded 'gast' user if present"
     CURRENT_CALLER=$(logname 2>/dev/null || true)

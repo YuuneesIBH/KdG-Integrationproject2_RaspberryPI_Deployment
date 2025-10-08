@@ -134,6 +134,31 @@ You can also deploy Chromium JSON policies in `/etc/chromium/policies/managed/` 
   - The script installs Chromium if missing and supports both `chromium-browser` and `chromium` binary names.
   - Consider adding a systemd wait-online dependency if your app requires immediate connectivity.
 
+### If you see a graphical login asking for a password on reboot
+
+This means a display manager (greeter) took over instead of the tty1 autologin. Fix with the following and reboot:
+
+```bash
+sudo systemctl mask display-manager.service
+sudo systemctl disable --now gdm3 lightdm sddm xdm greetd 2>/dev/null || true
+sudo systemctl set-default multi-user.target
+sudo systemctl enable getty@tty1.service
+```
+
+Verify the kiosk autologin path is intact:
+
+```bash
+sudo systemctl cat getty@tty1.service | sed -n '/\[Service\]/,$p'
+grep -q 'startx' /home/kiosk/.bash_profile && echo OK: startx guard present || echo MISSING: startx guard
+test -x /home/kiosk/.xinitrc && echo OK: .xinitrc executable || echo MISSING: .xinitrc
+```
+
+Then reboot:
+
+```bash
+sudo reboot
+```
+
 
 ## Repository structure
 You can supply your VPN config in any of these locations (first found wins):

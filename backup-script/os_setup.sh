@@ -212,14 +212,21 @@ ExecStart=
 ExecStart=-${AGETTY_PATH} --autologin kiosk --noclear %I linux
 EOL
 sudo systemctl daemon-reload
+sudo systemctl enable getty@tty1.service
 
-echo "[*] Disabling display manager to prevent GUI conflicts..."
-if systemctl list-unit-files | grep -qE 'gdm3|lightdm|sddm|xdm'; then
-	for dm in gdm3 lightdm sddm xdm; do
-		if systemctl is-enabled $dm 2>/dev/null; then
-			sudo systemctl disable $dm
-		fi
-	done
+echo "[*] Disabling and masking any display manager to prevent greeters..."
+# Stop/disable common DMs and mask the generic alias so nothing can take over tty1
+for dm in gdm3 lightdm sddm xdm greetd; do
+	if systemctl is-enabled "$dm" 2>/dev/null; then
+		sudo systemctl disable "$dm" || true
+	fi
+	sudo systemctl stop "$dm" 2>/dev/null || true
+done
+sudo systemctl mask display-manager.service 2>/dev/null || true
+sudo systemctl stop display-manager.service 2>/dev/null || true
+# Ensure default boot target is console (multi-user) rather than graphical
+if systemctl get-default | grep -q '^graphical.target$'; then
+	sudo systemctl set-default multi-user.target || true
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
