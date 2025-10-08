@@ -31,6 +31,16 @@ EOF
     systemctl daemon-reload || true
     systemctl enable getty@tty1.service || true
 
+    echo "[mckiosk] Remove preseeded 'gast' user if present"
+    if id gast >/dev/null 2>&1; then
+      pkill -u gast 2>/dev/null || true
+      if command -v deluser >/dev/null 2>&1; then
+        deluser --remove-home gast || true
+      else
+        userdel -r gast || true
+      fi
+    fi
+
     echo "[mckiosk] Configure kiosk X session"
     su - kiosk -s /bin/sh -c 'mkdir -p ~/.config/openbox'
     # .xinitrc
@@ -57,16 +67,16 @@ EOF
   fi
 
   # Keepalive watchdog
-  if [ -f /usr/local/bin/wg-keepalive.sh ]; then
-    chmod +x /usr/local/bin/wg-keepalive.sh || true
+  if [ -f /usr/bin/wg-keepalive.sh ]; then
+    chmod +x /usr/bin/wg-keepalive.sh || true
   fi
   systemctl enable wg-keepalive.service || true
   systemctl start wg-keepalive.service || true
 
     echo "[mckiosk] Enable services (no start)"
     # Ensure watchdog script is executable
-    if [ -f /usr/local/bin/chromium_watchdog.sh ]; then
-      chmod +x /usr/local/bin/chromium_watchdog.sh || true
+    if [ -f /usr/bin/chromium_watchdog.sh ]; then
+      chmod +x /usr/bin/chromium_watchdog.sh || true
     fi
     # Let system boot bring these up
     systemctl enable chromium-watchdog.service || true
@@ -80,7 +90,7 @@ EOF
     fi
 
     echo "[mckiosk] Enable pre-session update service"
-    if [ -f /usr/local/bin/kiosk-preupdate.sh ]; then chmod +x /usr/local/bin/kiosk-preupdate.sh || true; fi
+  if [ -f /usr/bin/kiosk-preupdate.sh ]; then chmod +x /usr/bin/kiosk-preupdate.sh || true; fi
     systemctl enable kiosk-preupdate.service || true
 
     echo "[mckiosk] AppArmor setup"
@@ -111,8 +121,8 @@ EOF
     fi
 
     echo "[mckiosk] Kiosk break-glass tools"
-    if [ -f /usr/local/bin/kiosk-escape.sh ]; then chmod +x /usr/local/bin/kiosk-escape.sh || true; fi
-    if [ -f /usr/local/bin/kiosk-restore.sh ]; then chmod +x /usr/local/bin/kiosk-restore.sh || true; fi
+  if [ -f /usr/bin/kiosk-escape.sh ]; then chmod +x /usr/bin/kiosk-escape.sh || true; fi
+  if [ -f /usr/bin/kiosk-restore.sh ]; then chmod +x /usr/bin/kiosk-restore.sh || true; fi
     if [ ! -f /etc/kiosk-escape.conf ]; then
       DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
       cat > /etc/kiosk-escape.conf <<EOF

@@ -6,7 +6,7 @@ After=graphical.target
 Type=simple
 User=kiosk
 Environment=DISPLAY=:0
-ExecStart=/bin/bash /home/kiosk/chromium_watchdog.sh
+ExecStart=/usr/bin/chromium_watchdog.sh
 Restart=always
 
 [Install]

@@ -62,15 +62,43 @@ Raspberry Pi specific
 Two options that produce the same end state after one reboot:
 
 Option A — Build and install the .deb (recommended)
-- Build the package from the repo root (on the Pi): use standard Debian tools, then install the generated `mckiosk-base_*.deb` with apt. Systemd units are enabled with `--no-start`, so nothing is interrupted until you reboot.
-- After installation, reboot once to activate autologin, X/Openbox, Chromium, watchdogs, and (if enabled) AppArmor enforcement.
+- On the Pi (with internet):
+  1. Ensure your WireGuard config is available in one of these locations (should already be done. first found wins):
+    - `/etc/wireguard/wg0.conf` (600)
+    - `/boot/wg0.conf` (copied to `/etc/wireguard/wg0.conf` on install)
+    - `backup-script/secrets/wg0.conf` (tracked; convenient for dev)
+  2. Install build tools (one-time):
+    - `sudo apt-get update && sudo apt-get install -y build-essential devscripts debhelper fakeroot`
+  3. Build the package from the repo root:
+    - `debuild -us -uc`
+    - The `.deb` will appear one level up, e.g. `../mckiosk-base_*.deb`
+  4. Install the package:
+    - `sudo apt-get install -y ./../mckiosk-base_*.deb`
+  5. Reboot:
+    - `sudo reboot`
+
+What happens on first boot after install
+- A pre-session updater runs before kiosk login and applies security updates (reboots immediately if required).
+- The system autologins the `kiosk` user, starts X/Openbox, shows a "Connecting to network..." overlay, then launches Chromium only after the VPN is reachable.
+- WireGuard is enabled and monitored by a keepalive service.
+- AppArmor and UFW are enabled. Chromium is constrained by an AppArmor profile.
+
+Break-glass (admin control)
+- Default credentials (change ASAP):
+  - Password: `kioskescape`
+  - Code: `kioskescape`
+- SSH in as `manager`, then:
+  - Stop kiosk: `sudo kiosk-escape.sh`
+  - Restore kiosk: `sudo kiosk-restore.sh`
+
+Verify after boot
+- VPN: `systemctl status wg-quick@wg0 || sudo wg show`
+- Keepalive: `systemctl status wg-keepalive`
+- Updater: `journalctl -u kiosk-preupdate --no-pager`
+- Kiosk watchdog: `systemctl status chromium-watchdog`
 
 Option B — Run the backup script
 - `cd backup-script` and run `sudo ./os_setup.sh`. It performs the same configuration steps and reboots at the end.
-
-After it comes up, change default passwords:
-- `sudo passwd kiosk`
-- `sudo passwd manager`
 
 Optional splash: copy `splash.png` to `/boot/` and ensure `splashscreen.service` is enabled (the setup does this automatically if the file exists at install time).
 
