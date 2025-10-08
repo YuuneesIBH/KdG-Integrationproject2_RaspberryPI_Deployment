@@ -56,13 +56,51 @@ EOF
     fi
 
     echo "[mckiosk] Configure kiosk X session"
-    su - kiosk -s /bin/sh -c 'mkdir -p ~/.config/openbox'
-  # Ensure startx on tty1
-  su - kiosk -s /bin/sh -c 'grep -q "startx" ~/.bash_profile 2>/dev/null || printf "\nif [ -z \\$DISPLAY ] && [ \"\$(tty)\" = \"/dev/tty1\" ]; then startx >> ~/.xsession-errors 2>&1; fi\n" >> ~/.bash_profile'
+    mkdir -p /home/kiosk/.config/openbox
     # .xinitrc
-    su - kiosk -s /bin/sh -c 'cat > ~/.xinitrc <<"EOF"\n#!/bin/sh\nexec openbox-session\nEOF\nchmod +x ~/.xinitrc'
+    cat > /home/kiosk/.xinitrc <<'EOF'
+#!/bin/sh
+exec openbox-session
+EOF
+    chmod +x /home/kiosk/.xinitrc
+    chown kiosk:kiosk /home/kiosk/.xinitrc
     # Openbox autostart
-  su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\n\n# Show connecting overlay (non-blocking); auto-closed later\nif command -v xmessage >/dev/null; then\n  xmessage -center -buttons none -nearmouse "Connecting to network..." &\n  XM_PID=$!\nfi\n\n# wait for WireGuard wg0 with no timeout, then for VPN DNS reachability\nif [ -f /etc/wireguard/wg0.conf ]; then\n  until ip link show wg0 >/dev/null 2>&1; do sleep 1; done\n  until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do sleep 2; done\nfi\n\n# Close overlay if shown\nif [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then\n  kill "$XM_PID" 2>/dev/null || true\nfi\n\n# Launch Chromium in kiosk mode\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
+    cat > /home/kiosk/.config/openbox/autostart <<'EOF'
+xset s off
+xset -dpms
+xset s noblank
+unclutter -idle 0.5 &
+
+# Show connecting overlay (non-blocking); auto-closed later
+if command -v xmessage >/dev/null; then
+  xmessage -center -buttons none -nearmouse "Connecting to network..." &
+  XM_PID=$!
+fi
+
+# wait for WireGuard wg0 with no timeout, then for VPN DNS reachability
+if [ -f /etc/wireguard/wg0.conf ]; then
+  until ip link show wg0 >/dev/null 2>&1; do sleep 1; done
+  until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do sleep 2; done
+fi
+
+# Close overlay if shown
+if [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then
+  kill "$XM_PID" 2>/dev/null || true
+fi
+
+# Launch Chromium in kiosk mode
+if command -v chromium-browser >/dev/null; then
+  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &
+elif command -v chromium >/dev/null; then
+  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &
+fi
+EOF
+    chown -R kiosk:kiosk /home/kiosk/.config/openbox
+    # Ensure startx on tty1
+    if ! grep -q "startx" /home/kiosk/.bash_profile 2>/dev/null; then
+      printf '\nif [ -z $DISPLAY ] && [ "$(tty)" = "/dev/tty1" ]; then startx >> /home/kiosk/.xsession-errors 2>&1; fi\n' >> /home/kiosk/.bash_profile
+      chown kiosk:kiosk /home/kiosk/.bash_profile || true
+    fi
 
   echo "[mckiosk] WireGuard VPN configuration"
   mkdir -p /etc/wireguard
