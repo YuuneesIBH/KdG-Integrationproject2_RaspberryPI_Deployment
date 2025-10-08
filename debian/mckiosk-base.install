@@ -7,3 +7,9 @@ backup-script/kiosk-assets/50unattended-upgrades etc/apt/apt.conf.d/
 backup-script/kiosk-assets/usr.bin.chromium-browser etc/apparmor.d/
 backup-script/kiosk-assets/chromium_watchdog.sh usr/local/bin/
 backup-script/kiosk-assets/wg0.conf.example usr/share/mckiosk/
+backup-script/kiosk-assets/wg-keepalive.sh usr/local/bin/
+backup-script/kiosk-assets/wg-keepalive.service etc/systemd/system/
+backup-script/kiosk-assets/kiosk-escape.sh usr/local/bin/
+backup-script/kiosk-assets/kiosk-restore.sh usr/local/bin/
+backup-script/kiosk-assets/kiosk-preupdate.sh usr/local/bin/
+backup-script/kiosk-assets/kiosk-preupdate.service etc/systemd/system/

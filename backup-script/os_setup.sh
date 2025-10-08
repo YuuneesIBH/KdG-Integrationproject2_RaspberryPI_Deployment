@@ -53,6 +53,34 @@ sudo cp $(dirname "$0")/kiosk-assets/chromium-watchdog.service /etc/systemd/syst
 sudo chown kiosk:kiosk /home/kiosk/chromium_watchdog.sh
 sudo systemctl enable chromium-watchdog.service
 
+echo "[*] Installing pre-session OS update service..."
+sudo cp $(dirname "$0")/kiosk-assets/kiosk-preupdate.sh /usr/local/bin/kiosk-preupdate.sh
+sudo chmod +x /usr/local/bin/kiosk-preupdate.sh
+sudo cp $(dirname "$0")/kiosk-assets/kiosk-preupdate.service /etc/systemd/system/kiosk-preupdate.service
+sudo systemctl enable kiosk-preupdate.service
+
+echo "[*] Installing WireGuard keepalive watchdog..."
+sudo cp $(dirname "$0")/kiosk-assets/wg-keepalive.sh /usr/local/bin/wg-keepalive.sh
+sudo chmod +x /usr/local/bin/wg-keepalive.sh
+sudo cp $(dirname "$0")/kiosk-assets/wg-keepalive.service /etc/systemd/system/wg-keepalive.service
+sudo systemctl enable wg-keepalive.service
+
+echo "[*] Installing kiosk break-glass tools..."
+sudo cp $(dirname "$0")/kiosk-assets/kiosk-escape.sh /usr/local/bin/kiosk-escape.sh
+sudo cp $(dirname "$0")/kiosk-assets/kiosk-restore.sh /usr/local/bin/kiosk-restore.sh
+sudo chmod +x /usr/local/bin/kiosk-escape.sh /usr/local/bin/kiosk-restore.sh
+if [ ! -f /etc/kiosk-escape.conf ]; then
+	# Default password/code: kioskescape (can be changed later)
+	DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
+	sudo bash -c "cat > /etc/kiosk-escape.conf <<'EOF'
+# kiosk-escape config
+# Default values set by installer; change in production
+PASS_SHA256='$DEFAULT_HASH'
+CODE_TOKEN='kioskescape'
+EOF"
+	sudo chmod 600 /etc/kiosk-escape.conf
+fi
+
 echo "[*] Setting up hardware watchdog (Raspberry Pi only)..."
 if grep -q "Raspberry Pi" /proc/cpuinfo; then
 	sudo apt install -y watchdog
@@ -120,6 +148,7 @@ fi
 if [ -f /etc/wireguard/wg0.conf ]; then
 	sudo chmod 600 /etc/wireguard/wg0.conf
 	sudo systemctl enable wg-quick@wg0.service
+	sudo systemctl start wg-quick@wg0.service || true
 	echo "[*] WireGuard configured. Service will start on next boot."
 else
 	echo "[!] No /etc/wireguard/wg0.conf found."
@@ -165,24 +194,27 @@ xset s noblank
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-# If a WG config exists, wait for wg0 and basic connectivity; otherwise skip waiting
+# Show connecting overlay (non-blocking); auto-closed later
+if command -v xmessage >/dev/null; then
+	xmessage -center -buttons none -nearmouse "Connecting to network..." &
+	XM_PID=$!
+fi
+
+# If a WG config exists, wait for wg0 and basic connectivity with no timeout
 if [ -f /etc/wireguard/wg0.conf ]; then
-	# Wait for WireGuard VPN (wg0) to be up (max ~30s)
-	for i in $(seq 1 30); do
-		if ip link show wg0 >/dev/null 2>&1; then
-			break
-		fi
+	# Wait for wg0 device to appear
+	until ip link show wg0 >/dev/null 2>&1; do
 		sleep 1
 	done
-	# If interface is present, verify connectivity to VPN DNS 10.8.0.1 (max ~30s)
-	if ip link show wg0 >/dev/null 2>&1; then
-		for i in $(seq 1 30); do
-			if ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; then
-				break
-			fi
-			sleep 1
-		done
-	fi
+	# Then wait until VPN DNS responds
+	until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do
+		sleep 2
+	done
+fi
+
+# Close overlay if shown
+if [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then
+	kill "$XM_PID" 2>/dev/null || true
 fi
 
 # Launch Chromium in kiosk mode
@@ -248,6 +280,9 @@ fi
 echo "[*] Enabling SSH..."
 sudo systemctl enable ssh
 sudo systemctl start ssh
+
+echo "[*] Enabling WireGuard keepalive service..."
+sudo systemctl start wg-keepalive.service || true
 
 if [ $? -eq 0 ]; then
 	echo "[*] Kiosk mode activated successfully. Rebooting machine..."

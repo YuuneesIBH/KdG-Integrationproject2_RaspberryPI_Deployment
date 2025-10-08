@@ -36,7 +36,7 @@ EOF
     # .xinitrc
     su - kiosk -s /bin/sh -c 'cat > ~/.xinitrc <<"EOF"\n#!/bin/sh\nexec openbox-session\nEOF\nchmod +x ~/.xinitrc'
     # Openbox autostart
-  su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\n# wait for WireGuard wg0 (max ~30s)\nfor i in $(seq 1 30); do\n  if ip link show wg0 >/dev/null 2>&1; then break; fi; sleep 1; done\n# verify connectivity to VPN DNS (10.8.0.1) up to ~30s\nif ip link show wg0 >/dev/null 2>&1; then\n  for i in $(seq 1 30); do\n    if ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; then break; fi; sleep 1; done\nfi\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
+  su - kiosk -s /bin/sh -c 'cat > ~/.config/openbox/autostart <<"EOF"\nxset s off\nxset -dpms\nxset s noblank\nunclutter -idle 0.5 &\n\n# Show connecting overlay (non-blocking); auto-closed later\nif command -v xmessage >/dev/null; then\n  xmessage -center -buttons none -nearmouse "Connecting to network..." &\n  XM_PID=$!\nfi\n\n# wait for WireGuard wg0 with no timeout, then for VPN DNS reachability\nif [ -f /etc/wireguard/wg0.conf ]; then\n  until ip link show wg0 >/dev/null 2>&1; do sleep 1; done\n  until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do sleep 2; done\nfi\n\n# Close overlay if shown\nif [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then\n  kill "$XM_PID" 2>/dev/null || true\nfi\n\n# Launch Chromium in kiosk mode\nif command -v chromium-browser >/dev/null; then\n  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nelif command -v chromium >/dev/null; then\n  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &\nfi\nEOF'
 
   echo "[mckiosk] WireGuard VPN configuration"
   mkdir -p /etc/wireguard
@@ -45,14 +45,23 @@ EOF
   if [ -f /etc/wireguard/wg0.conf ]; then
     chmod 600 /etc/wireguard/wg0.conf || true
     systemctl enable wg-quick@wg0.service || true
+    systemctl start wg-quick@wg0.service || true
   elif [ -f /boot/wg0.conf ]; then
     cp /boot/wg0.conf /etc/wireguard/wg0.conf
     chmod 600 /etc/wireguard/wg0.conf || true
     systemctl enable wg-quick@wg0.service || true
+    systemctl start wg-quick@wg0.service || true
   else
     echo "[mckiosk] No WireGuard config at /etc/wireguard/wg0.conf."
     echo "          Provide one (mode 600). An example is at /usr/share/mckiosk/wg0.conf.example"
   fi
+
+  # Keepalive watchdog
+  if [ -f /usr/local/bin/wg-keepalive.sh ]; then
+    chmod +x /usr/local/bin/wg-keepalive.sh || true
+  fi
+  systemctl enable wg-keepalive.service || true
+  systemctl start wg-keepalive.service || true
 
     echo "[mckiosk] Enable services (no start)"
     # Ensure watchdog script is executable
@@ -69,6 +78,10 @@ EOF
     if grep -q "Raspberry Pi" /proc/cpuinfo 2>/dev/null; then
       systemctl enable remount-rootfs-ro.service || true
     fi
+
+    echo "[mckiosk] Enable pre-session update service"
+    if [ -f /usr/local/bin/kiosk-preupdate.sh ]; then chmod +x /usr/local/bin/kiosk-preupdate.sh || true; fi
+    systemctl enable kiosk-preupdate.service || true
 
     echo "[mckiosk] AppArmor setup"
     systemctl enable apparmor || true
@@ -95,6 +108,21 @@ EOF
       ufw --force enable || true
       ufw default deny incoming || true
       ufw allow ssh || true
+    fi
+
+    echo "[mckiosk] Kiosk break-glass tools"
+    if [ -f /usr/local/bin/kiosk-escape.sh ]; then chmod +x /usr/local/bin/kiosk-escape.sh || true; fi
+    if [ -f /usr/local/bin/kiosk-restore.sh ]; then chmod +x /usr/local/bin/kiosk-restore.sh || true; fi
+    if [ ! -f /etc/kiosk-escape.conf ]; then
+      DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
+      cat > /etc/kiosk-escape.conf <<EOF
+# kiosk-escape config
+# Default values set by package; change in production
+PASS_SHA256="$DEFAULT_HASH"
+CODE_TOKEN="kioskescape"
+EOF
+      chmod 600 /etc/kiosk-escape.conf || true
+      echo "[mckiosk] Created /etc/kiosk-escape.conf with default credentials (password+code = kioskescape)."
     fi
   ;;
 esac
