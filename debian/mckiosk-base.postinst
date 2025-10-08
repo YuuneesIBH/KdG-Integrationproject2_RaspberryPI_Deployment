@@ -48,18 +48,11 @@ EOF
       systemctl set-default multi-user.target || true
     fi
 
-    echo "[mckiosk] Remove preseeded 'gast' user if present"
-    CURRENT_CALLER=$(logname 2>/dev/null || true)
+    echo "[mckiosk] Ensuring 'gast' has limited privileges (no sudo)"
     if id gast >/dev/null 2>&1; then
-      if [ "$CURRENT_CALLER" = "gast" ]; then
-        echo "[mckiosk] Skipping removal of 'gast' because installer appears to be run from that account. Remove after reboot: deluser --remove-home gast"
-      else
-        pkill -u gast 2>/dev/null || true
-        if command -v deluser >/dev/null 2>&1; then
-          deluser --remove-home gast || true
-        else
-          userdel -r gast || true
-        fi
+      if id -nG gast 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+        deluser gast sudo || true
+        echo "[mckiosk] Removed 'gast' from sudo group"
       fi
     fi
 

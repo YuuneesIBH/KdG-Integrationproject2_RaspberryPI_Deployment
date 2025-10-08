@@ -31,42 +31,11 @@ else
 	echo "kiosk:kiosk" | sudo chpasswd
 fi
 
-echo "[*] Checking for preseeded 'gast' user to remove..."
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-SKIP_GAST_HOME_REMOVAL=0
-if echo "$REPO_ROOT" | grep -q "^/home/gast/"; then
-	echo "[!] Repository appears to be under /home/gast. Relocating to /opt/mckiosk before removing user..."
-	sudo mkdir -p /opt
-	TARGET_BASE="/opt/mckiosk"
-	sudo mkdir -p "$TARGET_BASE"
-	# Copy preserving permissions
-	REPO_NAME="$(basename "$REPO_ROOT")"
-	if [ ! -d "$TARGET_BASE/$REPO_NAME" ]; then
-		sudo cp -a "$REPO_ROOT" "$TARGET_BASE/" || true
-	fi
-	echo "[*] Repo copied to $TARGET_BASE/$REPO_NAME"
-	echo "[*] Skipping deletion of /home/gast this run to avoid interrupting the executing script."
-	SKIP_GAST_HOME_REMOVAL=1
-fi
+echo "[*] Ensuring 'gast' remains unprivileged (no sudo)..."
 if id "gast" &>/dev/null; then
-	echo "[!] Removing preseeded user 'gast' and its home directory..."
-	# Terminate any processes from 'gast' to allow deletion
-	sudo pkill -u gast 2>/dev/null || true
-	# Try Debian-friendly deluser
-	if command -v deluser >/dev/null 2>&1; then
-		if [ "$SKIP_GAST_HOME_REMOVAL" = "1" ]; then
-			echo "[*] Removing user 'gast' but keeping home directory for now. You can remove /home/gast after reboot."
-			sudo deluser gast || true
-		else
-			sudo deluser --remove-home gast || true
-		fi
-	else
-		if [ "$SKIP_GAST_HOME_REMOVAL" = "1" ]; then
-			sudo userdel gast || true
-		else
-			sudo userdel -r gast || true
-		fi
+	if id -nG gast 2>/dev/null | tr ' ' '\n' | grep -qx sudo; then
+		sudo deluser gast sudo || true
+		echo "[*] Removed 'gast' from sudo group"
 	fi
 fi
 
