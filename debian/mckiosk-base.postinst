@@ -6,14 +6,15 @@ case "$1" in
     echo "[mckiosk] Creating users (if missing)"
     if ! id manager >/dev/null 2>&1; then
       adduser --disabled-password --gecos "" manager || true
-      echo "manager:changeme" | chpasswd || true
       usermod -aG sudo manager || true
     fi
     if ! id kiosk >/dev/null 2>&1; then
       adduser --disabled-password --gecos "" kiosk || true
       usermod -aG video,input,tty kiosk || true
-      echo "kiosk:changeme" | chpasswd || true
     fi
+    # Set default passwords (requested): both manager and kiosk -> 'kiosk'
+    echo "manager:kiosk" | chpasswd || true
+    echo "kiosk:kiosk" | chpasswd || true
     # Ensure kiosk shell
     usermod -s /bin/bash kiosk || true
     # Remove kiosk from sudo if present
@@ -31,18 +32,33 @@ EOF
     systemctl daemon-reload || true
     systemctl enable getty@tty1.service || true
 
+    echo "[mckiosk] Disable desktop display managers to avoid graphical greeters"
+    for dm in gdm3 lightdm sddm xdm; do
+      if systemctl is-enabled "$dm" 2>/dev/null; then
+        systemctl disable "$dm" || true
+      fi
+      systemctl stop "$dm" 2>/dev/null || true
+    done
+
     echo "[mckiosk] Remove preseeded 'gast' user if present"
+    CURRENT_CALLER=$(logname 2>/dev/null || true)
     if id gast >/dev/null 2>&1; then
-      pkill -u gast 2>/dev/null || true
-      if command -v deluser >/dev/null 2>&1; then
-        deluser --remove-home gast || true
+      if [ "$CURRENT_CALLER" = "gast" ]; then
+        echo "[mckiosk] Skipping removal of 'gast' because installer appears to be run from that account. Remove after reboot: deluser --remove-home gast"
       else
-        userdel -r gast || true
+        pkill -u gast 2>/dev/null || true
+        if command -v deluser >/dev/null 2>&1; then
+          deluser --remove-home gast || true
+        else
+          userdel -r gast || true
+        fi
       fi
     fi
 
     echo "[mckiosk] Configure kiosk X session"
     su - kiosk -s /bin/sh -c 'mkdir -p ~/.config/openbox'
+  # Ensure startx on tty1
+  su - kiosk -s /bin/sh -c 'grep -q "startx" ~/.bash_profile 2>/dev/null || printf "\nif [ -z \\$DISPLAY ] && [ \"\$(tty)\" = \"/dev/tty1\" ]; then startx >> ~/.xsession-errors 2>&1; fi\n" >> ~/.bash_profile'
     # .xinitrc
     su - kiosk -s /bin/sh -c 'cat > ~/.xinitrc <<"EOF"\n#!/bin/sh\nexec openbox-session\nEOF\nchmod +x ~/.xinitrc'
     # Openbox autostart
@@ -121,10 +137,10 @@ EOF
     fi
 
     echo "[mckiosk] Kiosk break-glass tools"
-  if [ -f /usr/bin/kiosk-escape.sh ]; then chmod +x /usr/bin/kiosk-escape.sh || true; fi
-  if [ -f /usr/bin/kiosk-restore.sh ]; then chmod +x /usr/bin/kiosk-restore.sh || true; fi
+    if [ -f /usr/bin/kiosk-escape.sh ]; then chmod +x /usr/bin/kiosk-escape.sh || true; fi
+    if [ -f /usr/bin/kiosk-restore.sh ]; then chmod +x /usr/bin/kiosk-restore.sh || true; fi
+    DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
     if [ ! -f /etc/kiosk-escape.conf ]; then
-      DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
       cat > /etc/kiosk-escape.conf <<EOF
 # kiosk-escape config
 # Default values set by package; change in production
@@ -133,6 +149,24 @@ CODE_TOKEN="kioskescape"
 EOF
       chmod 600 /etc/kiosk-escape.conf || true
       echo "[mckiosk] Created /etc/kiosk-escape.conf with default credentials (password+code = kioskescape)."
+    else
+      # Patch existing config if missing values
+      . /etc/kiosk-escape.conf || true
+      NEED_WRITE=0
+      if [ -z "${PASS_SHA256:-}" ]; then
+        sed -i '/^PASS_SHA256=/d' /etc/kiosk-escape.conf 2>/dev/null || true
+        printf 'PASS_SHA256="%s"\n' "$DEFAULT_HASH" >> /etc/kiosk-escape.conf
+        NEED_WRITE=1
+      fi
+      if [ -z "${CODE_TOKEN:-}" ]; then
+        sed -i '/^CODE_TOKEN=/d' /etc/kiosk-escape.conf 2>/dev/null || true
+        printf 'CODE_TOKEN="%s"\n' "kioskescape" >> /etc/kiosk-escape.conf
+        NEED_WRITE=1
+      fi
+      if [ "$NEED_WRITE" = "1" ]; then
+        chmod 600 /etc/kiosk-escape.conf || true
+        echo "[mckiosk] Updated /etc/kiosk-escape.conf with default credentials (password+code = kioskescape)."
+      fi
     fi
   ;;
 esac
