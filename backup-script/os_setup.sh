@@ -199,6 +199,10 @@ if systemctl get-default | grep -q '^graphical.target$'; then
 fi
 
 echo "[*] Creating Openbox autostart for kiosk user..."
+sudo mkdir -p /etc/mckiosk
+if [ ! -s /etc/mckiosk/target-url ]; then
+	echo "http://192.168.68.186" | sudo tee /etc/mckiosk/target-url >/dev/null
+fi
 sudo -u kiosk mkdir -p /home/kiosk/.config/openbox
 cat <<'EOF' | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
 # Disable screen blanking and power management
@@ -215,6 +219,16 @@ if command -v xmessage >/dev/null; then
 	XM_PID=$!
 fi
 
+# Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
+TARGET_URL="http://192.168.68.186"
+if [ -s /etc/mckiosk/target-url ]; then
+		TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
+fi
+case "$TARGET_URL" in
+	http://*|https://*) ;;
+	*) TARGET_URL="http://$TARGET_URL" ;;
+esac
+
 # If a WG config exists, wait for wg0 and basic connectivity with no timeout
 if [ -f /etc/wireguard/wg0.conf ]; then
 	# Wait for wg0 device to appear
@@ -225,12 +239,18 @@ if [ -f /etc/wireguard/wg0.conf ]; then
 	until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do
 		sleep 2
 	done
-    # Ensure the app is actually reachable over the tunnel to avoid refused page
-    if command -v curl >/dev/null 2>&1; then
-        until curl -4 --interface wg0 -sS --max-time 3 -o /dev/null https://mc.mcdontalds.win; do
-            sleep 2
-        done
-    fi
+	# Ensure the app is actually reachable over the tunnel to avoid refused page
+	if command -v curl >/dev/null 2>&1; then
+		while true; do
+			if curl -4 --interface wg0 -sS --max-time 3 -o /dev/null "$TARGET_URL"; then
+				break
+			fi
+			rc=$?
+			# Treat cert error (60) as connectivity OK when using raw IP + HTTPS
+			if [ "$rc" = "60" ]; then break; fi
+			sleep 2
+		done
+	fi
 fi
 
 # Close overlay if shown
@@ -240,9 +260,9 @@ fi
 
 # Launch Chromium in kiosk mode
 if command -v chromium-browser >/dev/null; then
-	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &
+	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 elif command -v chromium >/dev/null; then
-	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 https://mc.mcdontalds.win &
+	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 fi
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
