@@ -82,6 +82,12 @@ fi
 if [ -f /etc/wireguard/wg0.conf ]; then
   until ip link show wg0 >/dev/null 2>&1; do sleep 1; done
   until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do sleep 2; done
+  # Also ensure the target app is reachable over wg0 to avoid 'connection refused'
+  if command -v curl >/dev/null 2>&1; then
+    until curl -4 --interface wg0 -sS --max-time 3 -o /dev/null https://mc.mcdontalds.win; do
+      sleep 2
+    done
+  fi
 fi
 
 # Close overlay if shown
@@ -174,6 +180,10 @@ EOF
       ufw default deny incoming || true
       ufw allow ssh || true
     fi
+
+    echo "[mckiosk] Ensure SSH service is enabled"
+    systemctl enable ssh || true
+    systemctl start ssh || true
 
     echo "[mckiosk] Kiosk break-glass tools"
     if [ -f /usr/bin/kiosk-escape.sh ]; then chmod +x /usr/bin/kiosk-escape.sh || true; fi

@@ -123,7 +123,7 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi
@@ -225,6 +225,12 @@ if [ -f /etc/wireguard/wg0.conf ]; then
 	until ping -c1 -W1 10.8.0.1 >/dev/null 2>&1; do
 		sleep 2
 	done
+    # Ensure the app is actually reachable over the tunnel to avoid refused page
+    if command -v curl >/dev/null 2>&1; then
+        until curl -4 --interface wg0 -sS --max-time 3 -o /dev/null https://mc.mcdontalds.win; do
+            sleep 2
+        done
+    fi
 fi
 
 # Close overlay if shown
