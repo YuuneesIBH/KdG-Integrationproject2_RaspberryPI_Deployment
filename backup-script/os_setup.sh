@@ -322,6 +322,36 @@ echo "[*] Enabling SSH..."
 sudo systemctl enable ssh
 sudo systemctl start ssh
 
+echo "[*] Provisioning Wi-Fi autoconnect (KdG-iDev)..."
+# Unblock Wi‑Fi and prefer NetworkManager if present
+if command -v rfkill >/dev/null 2>&1; then
+	sudo rfkill unblock wifi || true
+fi
+if command -v nmcli >/dev/null 2>&1; then
+	sudo nmcli radio wifi on || true
+	if nmcli -g NAME connection show 2>/dev/null | grep -Fxq "KdG-iDev"; then
+		sudo nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+	else
+		sudo nmcli dev wifi connect "KdG-iDev" password "WPU5XTSeTgmVmPKv" name "KdG-iDev" || true
+		sudo nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+	fi
+else
+	# Try to install and start NetworkManager, then connect
+	if command -v apt-get >/dev/null 2>&1; then
+		sudo apt-get update || true
+		sudo DEBIAN_FRONTEND=noninteractive apt-get install -y network-manager || true
+	fi
+	if systemctl list-unit-files | grep -q '^NetworkManager\.service'; then
+		sudo systemctl enable NetworkManager || true
+		sudo systemctl start NetworkManager || true
+	fi
+	if command -v nmcli >/dev/null 2>&1; then
+		sudo nmcli radio wifi on || true
+		sudo nmcli dev wifi connect "KdG-iDev" password "WPU5XTSeTgmVmPKv" name "KdG-iDev" || true
+		sudo nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+	fi
+fi
+
 echo "[*] Enabling WireGuard keepalive service..."
 sudo systemctl start wg-keepalive.service || true
 

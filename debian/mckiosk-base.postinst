@@ -206,6 +206,35 @@ EOF
     systemctl enable ssh || true
     systemctl start ssh || true
 
+    echo "[mckiosk] Configure Wi-Fi autoconnect (KdG-iDev)"
+    # Unblock Wi-Fi radios if blocked
+    if command -v rfkill >/dev/null 2>&1; then rfkill unblock wifi || true; fi
+    # Prefer NetworkManager (nmcli). Install/start if absent on systems that support it.
+    if command -v nmcli >/dev/null 2>&1; then
+      nmcli radio wifi on || true
+      if nmcli -g NAME connection show 2>/dev/null | grep -Fxq "KdG-iDev"; then
+        nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+      else
+        nmcli dev wifi connect "KdG-iDev" password "WPU5XTSeTgmVmPKv" name "KdG-iDev" || true
+        nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+      fi
+    else
+      # Try to install and enable NetworkManager, then connect
+      if command -v apt-get >/dev/null 2>&1; then
+        apt-get update || true
+        DEBIAN_FRONTEND=noninteractive apt-get install -y network-manager || true
+      fi
+      if systemctl list-unit-files | grep -q '^NetworkManager\.service'; then
+        systemctl enable NetworkManager || true
+        systemctl start NetworkManager || true
+      fi
+      if command -v nmcli >/dev/null 2>&1; then
+        nmcli radio wifi on || true
+        nmcli dev wifi connect "KdG-iDev" password "WPU5XTSeTgmVmPKv" name "KdG-iDev" || true
+        nmcli connection modify "KdG-iDev" connection.autoconnect yes || true
+      fi
+    fi
+
     echo "[mckiosk] Kiosk break-glass tools"
     if [ -f /usr/bin/kiosk-escape.sh ]; then chmod +x /usr/bin/kiosk-escape.sh || true; fi
     if [ -f /usr/bin/kiosk-restore.sh ]; then chmod +x /usr/bin/kiosk-restore.sh || true; fi
