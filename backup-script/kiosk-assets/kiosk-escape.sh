@@ -3,27 +3,24 @@
 # Usage: sudo kiosk-escape.sh
 set -euo pipefail
 
-# Configure secrets here (or move to /etc/kiosk-escape.conf with chmod 600)
-PASS_SHA256=""
-CODE_TOKEN=""
+# Configure secret here (or move to /etc/kiosk-escape.conf with chmod 600)
+# Set PASSWORD to a plain-text admin password. No tokens, no hashing.
+PASSWORD="kiosk"
 CONF_FILE="/etc/kiosk-escape.conf"
-
-sha256() { printf "%s" "$1" | sha256sum | awk '{print $1}'; }
 
 if [ -f "$CONF_FILE" ]; then
   # shellcheck disable=SC1090
   . "$CONF_FILE"
 fi
 
-if [ -z "${PASS_SHA256}" ] || [ -z "${CODE_TOKEN}" ]; then
-  echo "[kiosk-escape] Not configured. Set PASS_SHA256 and CODE_TOKEN in $CONF_FILE"
+if [ -z "${PASSWORD}" ]; then
+  echo "[kiosk-escape] Not configured. Set PASSWORD in $CONF_FILE"
   exit 1
 fi
 
 read -rsp "Admin password: " PW; echo
-read -rp "One-time code: " CODE
 
-if [ "$(sha256 "$PW")" != "$PASS_SHA256" ] || [ "$CODE" != "$CODE_TOKEN" ]; then
+if [ "$PW" != "$PASSWORD" ]; then
   echo "[kiosk-escape] Authentication failed"
   exit 2
 fi

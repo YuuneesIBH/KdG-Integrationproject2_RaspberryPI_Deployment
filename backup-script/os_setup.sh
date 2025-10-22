@@ -102,13 +102,11 @@ sudo cp $(dirname "$0")/kiosk-assets/kiosk-escape.sh /usr/local/bin/kiosk-escape
 sudo cp $(dirname "$0")/kiosk-assets/kiosk-restore.sh /usr/local/bin/kiosk-restore.sh
 sudo chmod +x /usr/local/bin/kiosk-escape.sh /usr/local/bin/kiosk-restore.sh
 if [ ! -f /etc/kiosk-escape.conf ]; then
-	# Default password/code: kioskescape (can be changed later)
-	DEFAULT_HASH=$(echo -n 'kioskescape' | sha256sum | awk '{print $1}')
+	# Default plain-text password: kioskescape (change in production)
 	sudo bash -c "cat > /etc/kiosk-escape.conf <<'EOF'
-# kiosk-escape config
+# kiosk-escape config (plain-text)
 # Default values set by installer; change in production
-PASS_SHA256='$DEFAULT_HASH'
-CODE_TOKEN='kioskescape'
+PASSWORD='kioskescape'
 EOF"
 	sudo chmod 600 /etc/kiosk-escape.conf
 fi
