@@ -155,6 +155,13 @@ fi
 
 if [ -f /etc/wireguard/wg0.conf ]; then
 	sudo chmod 600 /etc/wireguard/wg0.conf
+	# Order wg-quick after network targets but avoid hard requirements that block boot
+	sudo mkdir -p /etc/systemd/system/wg-quick@wg0.service.d
+	cat <<'EOUNIT' | sudo tee /etc/systemd/system/wg-quick@wg0.service.d/override.conf >/dev/null
+[Unit]
+After=network.target network-online.target
+EOUNIT
+	sudo systemctl daemon-reload
 	sudo systemctl enable wg-quick@wg0.service
 	sudo systemctl start wg-quick@wg0.service || true
 	echo "[*] WireGuard configured. Service will start on next boot."
@@ -183,6 +190,16 @@ EOL
 sudo systemctl daemon-reload
 sudo systemctl enable getty@tty1.service
 
+echo "[*] Preventing long boot waits on network-online..."
+# Disable or mask wait-online services that can hang boot when no link is present
+for waitsvc in NetworkManager-wait-online.service systemd-networkd-wait-online.service dhcpcd-wait-online.service; do
+	if systemctl list-unit-files | grep -q "^${waitsvc}"; then
+		sudo systemctl disable "${waitsvc}" 2>/dev/null || true
+		sudo systemctl mask "${waitsvc}" 2>/dev/null || true
+		sudo systemctl stop "${waitsvc}" 2>/dev/null || true
+	fi
+done
+
 echo "[*] Disabling and masking any display manager to prevent greeters..."
 # Stop/disable common DMs and mask the generic alias so nothing can take over tty1
 for dm in gdm3 lightdm sddm xdm greetd; do
@@ -201,7 +218,7 @@ fi
 echo "[*] Creating Openbox autostart for kiosk user..."
 sudo mkdir -p /etc/mckiosk
 if [ ! -s /etc/mckiosk/target-url ]; then
-	echo "http://192.168.68.186" | sudo tee /etc/mckiosk/target-url >/dev/null
+	echo "https://192.168.68.186" | sudo tee /etc/mckiosk/target-url >/dev/null
 fi
 sudo -u kiosk mkdir -p /home/kiosk/.config/openbox
 cat <<'EOF' | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
@@ -220,7 +237,7 @@ if command -v xmessage >/dev/null; then
 fi
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
-TARGET_URL="http://192.168.68.186"
+TARGET_URL="https://192.168.68.186"
 if [ -s /etc/mckiosk/target-url ]; then
 		TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
 fi
