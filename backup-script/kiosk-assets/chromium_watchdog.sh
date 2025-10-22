@@ -13,7 +13,7 @@ for i in $(seq 1 60); do
 done
 
 # Determine target URL (fallback to file or default)
-TARGET_URL="https://192.168.68.186"
+TARGET_URL="http://192.168.68.186"
 if [ -s /etc/mckiosk/target-url ]; then
   TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
 fi

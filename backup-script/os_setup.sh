@@ -60,10 +60,10 @@ if [ -f "$(dirname "$0")/kiosk-assets/chromium_watchdog.sh" ]; then
 		sudo cp "$(dirname "$0")/kiosk-assets/chromium_watchdog.sh" /usr/bin/chromium_watchdog.sh
 else
 		# Fallback: create a minimal watchdog if asset is missing
-		sudo tee /usr/bin/chromium_watchdog.sh >/dev/null <<'EOSH'
+        sudo tee /usr/bin/chromium_watchdog.sh >/dev/null <<'EOSH'
 #!/bin/bash
 set -euo pipefail
-TARGET_URL="https://192.168.68.186"
+TARGET_URL="http://192.168.68.186"
 if [ -s /etc/mckiosk/target-url ]; then
 	TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
 fi
@@ -240,7 +240,7 @@ fi
 echo "[*] Creating Openbox autostart for kiosk user..."
 sudo mkdir -p /etc/mckiosk
 if [ ! -s /etc/mckiosk/target-url ]; then
-	echo "https://192.168.68.186" | sudo tee /etc/mckiosk/target-url >/dev/null
+	echo "http://192.168.68.186" | sudo tee /etc/mckiosk/target-url >/dev/null
 fi
 sudo -u kiosk mkdir -p /home/kiosk/.config/openbox
 cat <<'EOF' | sudo tee /home/kiosk/.config/openbox/autostart >/dev/null
@@ -259,7 +259,7 @@ if command -v xmessage >/dev/null; then
 fi
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
-TARGET_URL="https://192.168.68.186"
+TARGET_URL="http://192.168.68.186"
 if [ -s /etc/mckiosk/target-url ]; then
 		TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
 fi
@@ -393,7 +393,7 @@ fi
 
 echo "[*] Enabling WireGuard keepalive service..."
 sudo systemctl start wg-keepalive.service || true
-
+sudo systemctl enable wg-quick@wg0
 if [ $? -eq 0 ]; then
 	echo "[*] Kiosk mode activated successfully. Rebooting machine..."
 	sudo reboot
