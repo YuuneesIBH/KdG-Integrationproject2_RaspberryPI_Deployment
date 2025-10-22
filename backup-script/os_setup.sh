@@ -151,6 +151,15 @@ for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl; do
 	fi
 done
 
+echo "[*] Installing on-screen keyboard and emoji support..."
+# On-screen keyboard (Onboard) with accessibility backend; and color emoji fonts
+sudo apt install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji
+# Refresh font cache for emoji fonts
+sudo fc-cache -f >/dev/null 2>&1 || true
+# Configure Onboard to auto-show on text fields and dock (per-user setting for kiosk)
+sudo -u kiosk dbus-run-session gsettings set org.onboard auto-show true || true
+sudo -u kiosk dbus-run-session gsettings set org.onboard docking-enabled true || true
+
 echo "[*] Installing WireGuard and preparing VPN configuration..."
 if ! dpkg -l | grep -q "^ii  wireguard-tools"; then
 	sudo apt install -y wireguard-tools resolvconf
@@ -251,6 +260,12 @@ xset s noblank
 
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
+
+# Launch Onboard on-screen keyboard (auto-shows on text fields via AT-SPI)
+if command -v onboard >/dev/null 2>&1; then
+	# Start minimized; gsettings above enables auto-show when editing text
+	onboard &
+fi
 
 # Show connecting overlay (non-blocking); auto-closed later
 if command -v xmessage >/dev/null; then
