@@ -55,10 +55,34 @@ EOK
 sudo chown kiosk:kiosk /home/kiosk/.Xmodmap
 
 echo "[*] Setting up Chromium watchdog..."
-sudo cp $(dirname "$0")/kiosk-assets/chromium_watchdog.sh /home/kiosk/chromium_watchdog.sh
-sudo chmod +x /home/kiosk/chromium_watchdog.sh
-sudo cp $(dirname "$0")/kiosk-assets/chromium-watchdog.service /etc/systemd/system/chromium-watchdog.service
-sudo chown kiosk:kiosk /home/kiosk/chromium_watchdog.sh
+# Install watchdog script to match service ExecStart path
+if [ -f "$(dirname "$0")/kiosk-assets/chromium_watchdog.sh" ]; then
+		sudo cp "$(dirname "$0")/kiosk-assets/chromium_watchdog.sh" /usr/bin/chromium_watchdog.sh
+else
+		# Fallback: create a minimal watchdog if asset is missing
+		sudo tee /usr/bin/chromium_watchdog.sh >/dev/null <<'EOSH'
+#!/bin/bash
+set -euo pipefail
+TARGET_URL="https://192.168.68.186"
+if [ -s /etc/mckiosk/target-url ]; then
+	TARGET_URL=$(head -n1 /etc/mckiosk/target-url | tr -d '\r')
+fi
+case "$TARGET_URL" in
+	http://*|https://*) ;;
+	*) TARGET_URL="http://$TARGET_URL" ;;
+esac
+FLAGS=(--no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0)
+while true; do
+	if ! pgrep -x chromium-browser >/dev/null 2>&1 && ! pgrep -x chromium >/dev/null 2>&1; then
+		if command -v chromium-browser >/dev/null 2>&1; then chromium-browser "${FLAGS[@]}" "$TARGET_URL" & fi
+		if command -v chromium >/dev/null 2>&1; then chromium "${FLAGS[@]}" "$TARGET_URL" & fi
+	fi
+	sleep 5
+done
+EOSH
+fi
+sudo chmod +x /usr/bin/chromium_watchdog.sh
+sudo cp "$(dirname "$0")/kiosk-assets/chromium-watchdog.service" /etc/systemd/system/chromium-watchdog.service
 sudo systemctl enable chromium-watchdog.service
 
 echo "[*] Installing pre-session OS update service..."
