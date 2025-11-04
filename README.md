@@ -134,6 +134,41 @@ You can also deploy Chromium JSON policies in `/etc/chromium/policies/managed/` 
   - The script installs Chromium if missing and supports both `chromium-browser` and `chromium` binary names.
   - Consider adding a systemd wait-online dependency if your app requires immediate connectivity.
 
+  ### On-screen keyboard (touchscreen kiosks)
+
+  If you run the kiosk on a touchscreen and need an on-screen keyboard (for chat input or games that use text fields), the package and the backup installer include `onboard` and attempt to enable its auto-show behavior.
+
+  How it works:
+  - The installers install `onboard` and related accessibility backends (`at-spi2-core`, `dconf`), and add `onboard` to the Openbox autostart so it runs in the session.
+  - We try to enable the per-user "auto-show when editing text" and docking settings using `gsettings` for the `kiosk` user. If `gsettings`/`dconf` is not available on your image, you can enable the settings manually.
+
+  Manual steps (if the keyboard doesn't appear automatically):
+
+  1. Verify `onboard` is installed:
+
+  ```bash
+  dpkg -l | grep onboard || sudo apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service
+  ```
+
+  2. Enable auto-show and docking for the kiosk user (run as root):
+
+  ```bash
+  sudo -u kiosk dbus-run-session gsettings set org.onboard auto-show true
+  sudo -u kiosk dbus-run-session gsettings set org.onboard docking-enabled true
+  ```
+
+  3. Start `onboard` (it will run in the background):
+
+  ```bash
+  sudo -u kiosk dbus-run-session onboard &
+  ```
+
+  4. If you prefer a visible toggle button, you can create a small script to call `onboard --show` and `onboard --hide` and place a launcher in Openbox autostart or add it to your web UI.
+
+  Notes:
+  - If you use a raw IP over HTTPS (for testing), Chromium will show a certificate warning. We consider that connectivity OK for the kiosk gating logic, but in production you should use a certificate that matches the host.
+  - If `onboard` still doesn't auto-show, ensure accessibility services are available (AT-SPI) and that the web app's input fields are regular HTML <input> or <textarea> elements (some custom canvas-based inputs don't trigger an OS-level text edit event).
+
 ### If you see a graphical login asking for a password on reboot
 
 This means a display manager (greeter) took over instead of the tty1 autologin. Fix with the following and reboot:

@@ -145,7 +145,7 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi

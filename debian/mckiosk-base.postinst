@@ -70,12 +70,29 @@ exec openbox-session
 EOF
     chmod +x /home/kiosk/.xinitrc
     chown kiosk:kiosk /home/kiosk/.xinitrc
+    # Install and configure Onboard on-screen keyboard so touchscreen users have a virtual keyboard
+    if ! command -v onboard >/dev/null 2>&1; then
+      if command -v apt-get >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get update || true
+        DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji || true
+      fi
+    fi
+    # Per-user settings to auto-show Onboard when editing text and enable docking
+    if command -v gsettings >/dev/null 2>&1; then
+      su -s /bin/sh -c "dbus-run-session gsettings set org.onboard auto-show true || true" kiosk || true
+      su -s /bin/sh -c "dbus-run-session gsettings set org.onboard docking-enabled true || true" kiosk || true
+    fi
     # Openbox autostart
     cat > /home/kiosk/.config/openbox/autostart <<'EOF'
 xset s off
 xset -dpms
 xset s noblank
 unclutter -idle 0.5 &
+
+# Launch Onboard on-screen keyboard (auto-shows on text fields via AT-SPI)
+if command -v onboard >/dev/null 2>&1; then
+  onboard &
+fi
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
 TARGET_URL="http://192.168.68.186"
