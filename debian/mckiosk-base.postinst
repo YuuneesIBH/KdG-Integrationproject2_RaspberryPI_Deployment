@@ -73,7 +73,7 @@ EOF
     # Install and configure Onboard on-screen keyboard so touchscreen users have a virtual keyboard
     if command -v apt-get >/dev/null 2>&1; then
       DEBIAN_FRONTEND=noninteractive apt-get update || true
-      DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad wmctrl || true
     fi
     # Provide a toggle script so users can re-show the keyboard easily
     cat > /usr/bin/kiosk-toggle-keyboard.sh <<'EOSH'
@@ -103,10 +103,24 @@ if command -v onboard >/dev/null 2>&1; then
   onboard &
 fi
 
-# Small always-on-top button to toggle the keyboard manually
-if command -v yad >/dev/null 2>&1 && [ -x /usr/bin/kiosk-toggle-keyboard.sh ]; then
-  yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
-      --geometry=80x40+10+10 --button="⌨ Keyboard!kiosk-toggle-keyboard.sh":0 &
+# Persistent always-on-top button to toggle the keyboard manually
+if [ -x /usr/bin/kiosk-toggle-keyboard.sh ]; then
+  cat > /usr/bin/kiosk-keyboard-launcher.sh <<'EOSH'
+#!/bin/sh
+set -e
+BTN_CMD='yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
+  --geometry=80x40+10+10 --button="⌨ Keyboard!/usr/bin/kiosk-toggle-keyboard.sh":0'
+while true; do
+  if ! pgrep -f "yad .*kbd-launcher" >/dev/null 2>&1; then
+    sh -c "$BTN_CMD" &
+    sleep 1
+    command -v wmctrl >/dev/null 2>&1 && wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
+  fi
+  sleep 5
+done
+EOSH
+  chmod +x /usr/bin/kiosk-keyboard-launcher.sh || true
+  /usr/bin/kiosk-keyboard-launcher.sh &
 fi
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.

@@ -145,7 +145,7 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad wmctrl; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi
@@ -171,6 +171,23 @@ fi
 onboard --toggle 2>/dev/null || onboard --show 2>/dev/null || true
 EOSH
 sudo chmod +x /usr/local/bin/kiosk-toggle-keyboard.sh
+
+# Launcher that keeps a small toggle button persistent and above fullscreen
+sudo tee /usr/local/bin/kiosk-keyboard-launcher.sh >/dev/null <<'EOSH'
+#!/bin/bash
+set -e
+BTN_CMD='yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
+	--geometry=80x40+10+10 --button="⌨ Keyboard!/usr/local/bin/kiosk-toggle-keyboard.sh":0'
+while true; do
+	if ! pgrep -f "yad .*kbd-launcher" >/dev/null 2>&1; then
+		bash -lc "$BTN_CMD" &
+		sleep 1
+		command -v wmctrl >/dev/null 2>&1 && wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
+	fi
+	sleep 5
+done
+EOSH
+sudo chmod +x /usr/local/bin/kiosk-keyboard-launcher.sh
 
 echo "[*] Installing WireGuard and preparing VPN configuration..."
 if ! dpkg -l | grep -q "^ii  wireguard-tools"; then
@@ -279,10 +296,9 @@ if command -v onboard >/dev/null 2>&1; then
 	onboard &
 fi
 
-# Small always-on-top button to toggle the keyboard manually
-if command -v yad >/dev/null 2>&1 && [ -x /usr/local/bin/kiosk-toggle-keyboard.sh ]; then
-    yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
-        --geometry=80x40+10+10 --button="⌨ Keyboard!/usr/local/bin/kiosk-toggle-keyboard.sh":0 &
+# Persistent always-on-top button to toggle the keyboard manually
+if [ -x /usr/local/bin/kiosk-keyboard-launcher.sh ]; then
+	/usr/local/bin/kiosk-keyboard-launcher.sh &
 fi
 
 # Show connecting overlay (non-blocking); auto-closed later
