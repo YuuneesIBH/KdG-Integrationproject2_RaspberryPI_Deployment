@@ -145,7 +145,7 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi
@@ -153,12 +153,24 @@ done
 
 echo "[*] Installing on-screen keyboard and emoji support..."
 # On-screen keyboard (Onboard) with accessibility backend; and color emoji fonts
-sudo apt install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji
+sudo apt install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad
 # Refresh font cache for emoji fonts
 sudo fc-cache -f >/dev/null 2>&1 || true
 # Configure Onboard to auto-show on text fields and dock (per-user setting for kiosk)
 sudo -u kiosk dbus-run-session gsettings set org.onboard auto-show true || true
 sudo -u kiosk dbus-run-session gsettings set org.onboard docking-enabled true || true
+
+# Provide a toggle script to (re)show/hide the keyboard
+sudo tee /usr/local/bin/kiosk-toggle-keyboard.sh >/dev/null <<'EOSH'
+#!/bin/bash
+set -e
+if ! pgrep -x onboard >/dev/null 2>&1; then
+	onboard &
+	exit 0
+fi
+onboard --toggle 2>/dev/null || onboard --show 2>/dev/null || true
+EOSH
+sudo chmod +x /usr/local/bin/kiosk-toggle-keyboard.sh
 
 echo "[*] Installing WireGuard and preparing VPN configuration..."
 if ! dpkg -l | grep -q "^ii  wireguard-tools"; then
@@ -265,6 +277,12 @@ unclutter -idle 0.5 &
 if command -v onboard >/dev/null 2>&1; then
 	# Start minimized; gsettings above enables auto-show when editing text
 	onboard &
+fi
+
+# Small always-on-top button to toggle the keyboard manually
+if command -v yad >/dev/null 2>&1 && [ -x /usr/local/bin/kiosk-toggle-keyboard.sh ]; then
+    yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
+        --geometry=80x40+10+10 --button="⌨ Keyboard!/usr/local/bin/kiosk-toggle-keyboard.sh":0 &
 fi
 
 # Show connecting overlay (non-blocking); auto-closed later

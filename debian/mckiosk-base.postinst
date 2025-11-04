@@ -71,12 +71,21 @@ EOF
     chmod +x /home/kiosk/.xinitrc
     chown kiosk:kiosk /home/kiosk/.xinitrc
     # Install and configure Onboard on-screen keyboard so touchscreen users have a virtual keyboard
-    if ! command -v onboard >/dev/null 2>&1; then
-      if command -v apt-get >/dev/null 2>&1; then
-        DEBIAN_FRONTEND=noninteractive apt-get update || true
-        DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji || true
-      fi
+    if command -v apt-get >/dev/null 2>&1; then
+      DEBIAN_FRONTEND=noninteractive apt-get update || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad || true
     fi
+    # Provide a toggle script so users can re-show the keyboard easily
+    cat > /usr/bin/kiosk-toggle-keyboard.sh <<'EOSH'
+#!/bin/sh
+set -e
+if ! pgrep -x onboard >/dev/null 2>&1; then
+  onboard &
+  exit 0
+fi
+onboard --toggle 2>/dev/null || onboard --show 2>/dev/null || true
+EOSH
+    chmod +x /usr/bin/kiosk-toggle-keyboard.sh || true
     # Per-user settings to auto-show Onboard when editing text and enable docking
     if command -v gsettings >/dev/null 2>&1; then
       su -s /bin/sh -c "dbus-run-session gsettings set org.onboard auto-show true || true" kiosk || true
@@ -92,6 +101,12 @@ unclutter -idle 0.5 &
 # Launch Onboard on-screen keyboard (auto-shows on text fields via AT-SPI)
 if command -v onboard >/dev/null 2>&1; then
   onboard &
+fi
+
+# Small always-on-top button to toggle the keyboard manually
+if command -v yad >/dev/null 2>&1 && [ -x /usr/bin/kiosk-toggle-keyboard.sh ]; then
+  yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
+      --geometry=80x40+10+10 --button="⌨ Keyboard!kiosk-toggle-keyboard.sh":0 &
 fi
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
