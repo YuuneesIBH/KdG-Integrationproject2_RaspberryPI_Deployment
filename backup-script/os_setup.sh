@@ -159,6 +159,7 @@ sudo fc-cache -f >/dev/null 2>&1 || true
 # Configure Onboard to auto-show on text fields and dock (per-user setting for kiosk)
 sudo -u kiosk dbus-run-session gsettings set org.onboard auto-show true || true
 sudo -u kiosk dbus-run-session gsettings set org.onboard docking-enabled true || true
+sudo -u kiosk dbus-run-session gsettings set org.onboard window-keep-above true || true
 
 # Provide a toggle script to (re)show/hide the keyboard
 sudo tee /usr/local/bin/kiosk-toggle-keyboard.sh >/dev/null <<'EOSH'
@@ -182,7 +183,17 @@ while true; do
 	if ! pgrep -f "yad .*kbd-launcher" >/dev/null 2>&1; then
 		bash -lc "$BTN_CMD" &
 		sleep 1
-		command -v wmctrl >/dev/null 2>&1 && wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
+		if command -v wmctrl >/dev/null 2>&1; then
+			wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
+			# Ensure placement and size (x=10,y=10,w=80,h=40)
+			wmctrl -r kbd-launcher -e 0,10,10,80,40 || true
+		fi
+	else
+		# Re-assert stacking and placement periodically in case fullscreen apps cover it
+		if command -v wmctrl >/dev/null 2>&1; then
+			wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
+			wmctrl -r kbd-launcher -e 0,10,10,80,40 || true
+		fi
 	fi
 	sleep 5
 done
@@ -351,6 +362,10 @@ if command -v chromium-browser >/dev/null; then
 	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 elif command -v chromium >/dev/null; then
 	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+fi
+# (Re)start the keyboard toggle launcher after Chromium so it stays above
+if [ -x /usr/local/bin/kiosk-keyboard-launcher.sh ]; then
+	/usr/local/bin/kiosk-keyboard-launcher.sh &
 fi
 EOF
 sudo chown -R kiosk:kiosk /home/kiosk/.config
