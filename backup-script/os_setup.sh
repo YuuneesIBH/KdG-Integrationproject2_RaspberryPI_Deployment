@@ -160,16 +160,17 @@ sudo mkdir -p /etc/chromium/policies/managed /etc/chromium-browser/policies/mana
 sudo tee /etc/chromium/policies/managed/mckiosk.json >/dev/null <<'EOPOL'
 {
 	"ExtensionInstallForcelist": [
-		"ecjkcanpimnagobhegghdeeiagffoidk;https://clients2.google.com/service/update2/crx"
+		"cmeanlmbffknccbnkahlnkeaompejbch;https://clients2.google.com/service/update2/crx"
 	],
 	"ExtensionSettings": {
 		"*": { "installation_mode": "allowed" },
-		"ecjkcanpimnagobhegghdeeiagffoidk": {
+		"cmeanlmbffknccbnkahlnkeaompejbch": {
 			"installation_mode": "force_installed",
 			"update_url": "https://clients2.google.com/service/update2/crx",
 			"toolbar_pin": "force_pinned",
 			"allow_in_incognito": true
 		},
+		"ecjkcanpimnagobhegghdeeiagffoidk": { "installation_mode": "blocked" },
 		"cjabmkimbcmhhepelfhjhbhonnapiipj": { "installation_mode": "blocked" }
 	}
 }
