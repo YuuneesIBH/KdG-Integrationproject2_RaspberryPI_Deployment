@@ -79,16 +79,17 @@ EOF
     cat > /etc/chromium/policies/managed/mckiosk.json <<'EOPOL'
 {
   "ExtensionInstallForcelist": [
-    "cjabmkimbcmhhepelfhjhbhonnapiipj;https://clients2.google.com/service/update2/crx"
+    "ecjkcanpimnagobhegghdeeiagffoidk;https://clients2.google.com/service/update2/crx"
   ],
   "ExtensionSettings": {
     "*": { "installation_mode": "allowed" },
-    "cjabmkimbcmhhepelfhjhbhonnapiipj": {
+    "ecjkcanpimnagobhegghdeeiagffoidk": {
       "installation_mode": "force_installed",
       "update_url": "https://clients2.google.com/service/update2/crx",
       "toolbar_pin": "force_pinned",
       "allow_in_incognito": true
-    }
+    },
+    "cjabmkimbcmhhepelfhjhbhonnapiipj": { "installation_mode": "blocked" }
   }
 }
 EOPOL
