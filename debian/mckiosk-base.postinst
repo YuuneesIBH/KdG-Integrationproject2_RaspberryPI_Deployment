@@ -70,22 +70,9 @@ exec openbox-session
 EOF
     chmod +x /home/kiosk/.xinitrc
     chown kiosk:kiosk /home/kiosk/.xinitrc
-    # Install and configure Onboard on-screen keyboard so touchscreen users have a virtual keyboard
-    if command -v apt-get >/dev/null 2>&1; then
-      DEBIAN_FRONTEND=noninteractive apt-get update || true
-      DEBIAN_FRONTEND=noninteractive apt-get install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad wmctrl || true
-    fi
-    # Provide a toggle script so users can re-show the keyboard easily
-    cat > /usr/bin/kiosk-toggle-keyboard.sh <<'EOSH'
-#!/bin/sh
-set -e
-if ! pgrep -x onboard >/dev/null 2>&1; then
-  onboard &
-  exit 0
-fi
-onboard --toggle 2>/dev/null || onboard --show 2>/dev/null || true
-EOSH
-    chmod +x /usr/bin/kiosk-toggle-keyboard.sh || true
+    # No external on-screen keyboard packages or scripts; rely solely on Chromium extension
+    # Cleanup any legacy OSK helper scripts from prior versions
+    rm -f /usr/bin/kiosk-toggle-keyboard.sh /usr/bin/kiosk-keyboard-launcher.sh 2>/dev/null || true
 
     # Force-install Simple Virtual Keyboard extension for Chromium via managed policy
     mkdir -p /etc/chromium/policies/managed /etc/chromium-browser/policies/managed || true
@@ -93,16 +80,20 @@ EOSH
 {
   "ExtensionInstallForcelist": [
     "cjabmkimbcmhhepelfhjhbhonnapiipj;https://clients2.google.com/service/update2/crx"
-  ]
+  ],
+  "ExtensionSettings": {
+    "*": { "installation_mode": "allowed" },
+    "cjabmkimbcmhhepelfhjhbhonnapiipj": {
+      "installation_mode": "force_installed",
+      "update_url": "https://clients2.google.com/service/update2/crx",
+      "toolbar_pin": "force_pinned",
+      "allow_in_incognito": true
+    }
+  }
 }
 EOPOL
     cp /etc/chromium/policies/managed/mckiosk.json /etc/chromium-browser/policies/managed/mckiosk.json 2>/dev/null || true
-    # Per-user settings to auto-show Onboard when editing text and enable docking
-    if command -v gsettings >/dev/null 2>&1; then
-      su -s /bin/sh -c "dbus-run-session gsettings set org.onboard auto-show true || true" kiosk || true
-      su -s /bin/sh -c "dbus-run-session gsettings set org.onboard docking-enabled true || true" kiosk || true
-      su -s /bin/sh -c "dbus-run-session gsettings set org.onboard window-keep-above true || true" kiosk || true
-    fi
+    # No org.onboard gsettings; extension handles keyboard behavior
     # Openbox autostart
     cat > /home/kiosk/.config/openbox/autostart <<'EOF'
 xset s off
@@ -110,7 +101,7 @@ xset -dpms
 xset s noblank
 unclutter -idle 0.5 &
 
-# Do not start external on-screen keyboard; rely on Chromium extension instead
+# Rely on Chromium extension for on-screen keyboard; do not start any external keyboard
 
 # Determine target URL (can be a bare IP or hostname). Default to local IP if not set.
 TARGET_URL="http://192.168.68.186"
@@ -151,17 +142,13 @@ if [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then
   kill "$XM_PID" 2>/dev/null || true
 fi
 
-# Launch Chromium in full-screen kiosk mode
+# Launch Chromium in full-screen kiosk mode (no incognito to ensure extension works)
 if command -v chromium-browser >/dev/null; then
-  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+  chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 elif command -v chromium >/dev/null; then
-  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+  chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 fi
 
-# (Re)start the keyboard toggle launcher after Chromium so it stays above
-if [ -x /usr/bin/kiosk-keyboard-launcher.sh ]; then
-  /usr/bin/kiosk-keyboard-launcher.sh &
-fi
 EOF
     chown -R kiosk:kiosk /home/kiosk/.config/openbox
     # No tint2 config used

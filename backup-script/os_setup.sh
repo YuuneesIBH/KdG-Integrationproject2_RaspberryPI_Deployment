@@ -145,60 +145,14 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad wmctrl; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi
 done
 
-echo "[*] Installing on-screen keyboard and emoji support..."
-# On-screen keyboard (Onboard) with accessibility backend; and color emoji fonts
-sudo apt install -y onboard at-spi2-core dconf-gsettings-backend dconf-service fonts-noto-color-emoji yad
-# Refresh font cache for emoji fonts
-sudo fc-cache -f >/dev/null 2>&1 || true
-# Configure Onboard to auto-show on text fields and dock (per-user setting for kiosk)
-sudo -u kiosk dbus-run-session gsettings set org.onboard auto-show true || true
-sudo -u kiosk dbus-run-session gsettings set org.onboard docking-enabled true || true
-sudo -u kiosk dbus-run-session gsettings set org.onboard window-keep-above true || true
-
-# Provide a toggle script to (re)show/hide the keyboard
-sudo tee /usr/local/bin/kiosk-toggle-keyboard.sh >/dev/null <<'EOSH'
-#!/bin/bash
-set -e
-if ! pgrep -x onboard >/dev/null 2>&1; then
-	onboard &
-	exit 0
-fi
-onboard --toggle 2>/dev/null || onboard --show 2>/dev/null || true
-EOSH
-sudo chmod +x /usr/local/bin/kiosk-toggle-keyboard.sh
-
-# Launcher that keeps a small toggle button persistent and above fullscreen
-sudo tee /usr/local/bin/kiosk-keyboard-launcher.sh >/dev/null <<'EOSH'
-#!/bin/bash
-set -e
-BTN_CMD='yad --no-markup --title="kbd-launcher" --undecorated --skip-taskbar --skip-pager --on-top --sticky \
-	--geometry=80x40+10+10 --button="⌨ Keyboard!/usr/local/bin/kiosk-toggle-keyboard.sh":0'
-while true; do
-	if ! pgrep -f "yad .*kbd-launcher" >/dev/null 2>&1; then
-		bash -lc "$BTN_CMD" &
-		sleep 1
-		if command -v wmctrl >/dev/null 2>&1; then
-			wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
-			# Ensure placement and size (x=10,y=10,w=80,h=40)
-			wmctrl -r kbd-launcher -e 0,10,10,80,40 || true
-		fi
-	else
-		# Re-assert stacking and placement periodically in case fullscreen apps cover it
-		if command -v wmctrl >/dev/null 2>&1; then
-			wmctrl -r kbd-launcher -b add,above,sticky,skip_taskbar,skip_pager || true
-			wmctrl -r kbd-launcher -e 0,10,10,80,40 || true
-		fi
-	fi
-	sleep 5
-done
-EOSH
-sudo chmod +x /usr/local/bin/kiosk-keyboard-launcher.sh
+# Cleanup any legacy on-screen keyboard helper scripts
+sudo rm -f /usr/local/bin/kiosk-toggle-keyboard.sh /usr/local/bin/kiosk-keyboard-launcher.sh 2>$null || true
 
 # Desktop entry for tint2 launcher
 # Managed policy: force-install Simple Virtual Keyboard extension
@@ -207,7 +161,16 @@ sudo tee /etc/chromium/policies/managed/mckiosk.json >/dev/null <<'EOPOL'
 {
 	"ExtensionInstallForcelist": [
 		"cjabmkimbcmhhepelfhjhbhonnapiipj;https://clients2.google.com/service/update2/crx"
-	]
+	],
+	"ExtensionSettings": {
+		"*": { "installation_mode": "allowed" },
+		"cjabmkimbcmhhepelfhjhbhonnapiipj": {
+			"installation_mode": "force_installed",
+			"update_url": "https://clients2.google.com/service/update2/crx",
+			"toolbar_pin": "force_pinned",
+			"allow_in_incognito": true
+		}
+	}
 }
 EOPOL
 sudo cp /etc/chromium/policies/managed/mckiosk.json /etc/chromium-browser/policies/managed/mckiosk.json 2>$null || true
@@ -313,13 +276,7 @@ xset s noblank
 # Hide cursor after 0.5s
 unclutter -idle 0.5 &
 
-# Launch Onboard on-screen keyboard (auto-shows on text fields via AT-SPI)
-if command -v onboard >/dev/null 2>&1; then
-	# Start minimized; gsettings above enables auto-show when editing text
-	onboard &
-fi
-
-# Do not start external on-screen keyboard/launcher; rely on Chromium extension instead
+# Rely on Chromium extension for on-screen keyboard; do not start any external keyboard
 
 # Show connecting overlay (non-blocking); auto-closed later
 if command -v xmessage >/dev/null; then
@@ -366,11 +323,11 @@ if [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then
 	kill "$XM_PID" 2>/dev/null || true
 fi
 
-# Launch Chromium in full-screen kiosk mode
+# Launch Chromium in full-screen kiosk mode (no incognito to ensure extension works)
 if command -v chromium-browser >/dev/null; then
-	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 elif command -v chromium >/dev/null; then
-	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
 fi
 # No external keyboard launcher restart
 EOF
