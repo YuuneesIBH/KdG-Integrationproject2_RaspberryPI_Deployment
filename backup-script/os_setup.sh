@@ -145,7 +145,7 @@ echo "[*] Updating system..."
 sudo apt update && sudo apt full-upgrade -y
 
 echo "[*] Ensuring required GUI packages for kiosk are installed..."
-for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad wmctrl; do
+for pkg in xserver-xorg x11-xserver-utils xinit openbox unclutter ufw curl onboard yad wmctrl tint2; do
 	if ! dpkg -l | grep -q "^ii  $pkg"; then
 		sudo apt install --no-install-recommends -y $pkg
 	fi
@@ -199,6 +199,19 @@ while true; do
 done
 EOSH
 sudo chmod +x /usr/local/bin/kiosk-keyboard-launcher.sh
+
+# Desktop entry for tint2 launcher
+sudo tee /usr/share/applications/kiosk-toggle-keyboard.desktop >/dev/null <<'EODSK'
+[Desktop Entry]
+Type=Application
+Name=Keyboard
+Comment=Toggle on-screen keyboard
+Exec=/usr/local/bin/kiosk-toggle-keyboard.sh
+Icon=keyboard
+Terminal=false
+Categories=Utility;
+EODSK
+sudo chmod 644 /usr/share/applications/kiosk-toggle-keyboard.desktop
 
 echo "[*] Installing WireGuard and preparing VPN configuration..."
 if ! dpkg -l | grep -q "^ii  wireguard-tools"; then
@@ -307,6 +320,37 @@ if command -v onboard >/dev/null 2>&1; then
 	onboard &
 fi
 
+# Start a minimal top panel with a keyboard launcher (tint2)
+if command -v tint2 >/dev/null 2>&1; then
+	mkdir -p /home/kiosk/.config/tint2
+	cat > /home/kiosk/.config/tint2/tint2rc <<'EOT2'
+# Minimal tint2 panel for kiosk keyboard toggle
+panel_items = l
+panel_monitor = 0
+panel_position = top center horizontal
+panel_size = 100% 40
+panel_margin = 0 0
+panel_padding = 0 0 0
+panel_background_id = 0
+panel_layer = top
+panel_dock = 1
+panel_strut_policy = follow_size
+
+# Backgrounds
+rounded = 0
+border_width = 0
+background_color = #000000 85
+border_color = #000000 0
+
+# Launcher
+launcher_background_id = 0
+launcher_icon_size = 24
+launcher_padding = 8 8 2
+launcher_item_app = kiosk-toggle-keyboard.desktop
+EOT2
+	tint2 &
+fi
+
 # Persistent always-on-top button to toggle the keyboard manually
 if [ -x /usr/local/bin/kiosk-keyboard-launcher.sh ]; then
 	/usr/local/bin/kiosk-keyboard-launcher.sh &
@@ -357,11 +401,23 @@ if [ -n "${XM_PID:-}" ] && kill -0 "$XM_PID" 2>/dev/null; then
 	kill "$XM_PID" 2>/dev/null || true
 fi
 
-# Launch Chromium in kiosk mode
+# Launch Chromium as a sized app window below the panel (avoids fullscreen covering the launcher)
+PANEL_H=40
+XW=0; XH=0
+if command -v xdpyinfo >/dev/null 2>&1; then
+	XW=$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2}' | cut -dx -f1)
+	XH=$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2}' | cut -dx -f2)
+fi
+if [ -z "$XW" ] || [ -z "$XH" ] || [ "$XW" = "0" ] || [ "$XH" = "0" ]; then
+	XW=1920; XH=1080
+fi
+H2=$((XH - PANEL_H))
+CHR_FLAGS="--no-first-run --noerrdialogs --disable-infobars --incognito --disable-translate --overscroll-history-navigation=0"
+APP_FLAGS="--app=\"$TARGET_URL\" --window-position=0,$PANEL_H --window-size=${XW},${H2}"
 if command -v chromium-browser >/dev/null; then
-	chromium-browser --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+	eval chromium-browser $CHR_FLAGS $APP_FLAGS &
 elif command -v chromium >/dev/null; then
-	chromium --no-first-run --noerrdialogs --disable-infobars --start-fullscreen --kiosk --incognito --disable-translate --overscroll-history-navigation=0 "$TARGET_URL" &
+	eval chromium $CHR_FLAGS $APP_FLAGS &
 fi
 # (Re)start the keyboard toggle launcher after Chromium so it stays above
 if [ -x /usr/local/bin/kiosk-keyboard-launcher.sh ]; then
